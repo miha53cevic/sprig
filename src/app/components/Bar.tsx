@@ -37,7 +37,7 @@ export function Bar() {
   const note = useStore((state) => state.note);
   const { snapshot } = useFront();
   const op = snapshot?.operation ?? null;
-  useEscape(ask !== null);
+  useAskKeys(ask !== null);
   if (ask) {
     return (
       <div className='say' data-part='bar'>
@@ -65,12 +65,20 @@ const askKey = (ask: Ask) =>
         ? 'new:' + ask.from
         : `${ask.kind}:${ask.name}`;
 
-/** Esc cancels the question, unless a menu is open (it closes first) */
-function useEscape(open: boolean) {
+/** Esc cancels the question and ⌘⏎ gives its main answer (the bar-go button, once it's on), unless a menu
+ * is open (it closes first). New branch and Rename have no bar-go: their field keeps ⏎ and ⌘⏎. */
+function useAskKeys(open: boolean) {
   useEffect(() => {
     if (!open) return;
     const down = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('[popover]:popover-open')) closeAsk();
+      if (document.querySelector('[popover]:popover-open')) return;
+      if (event.key === 'Escape') closeAsk();
+      else if (event.key === 'Enter' && event.metaKey && !event.shiftKey && !event.altKey) {
+        const go = document.querySelector<HTMLButtonElement>('[data-part="bar-go"]:not(:disabled)');
+        if (!go) return;
+        event.preventDefault();
+        go.click();
+      }
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
@@ -92,11 +100,11 @@ function Question({ ask }: { ask: Ask }) {
   }
 }
 
-/** Cancel comes first and takes the focus: Enter on a confirm never does the destructive thing */
+/** Cancel comes first and takes the focus: Enter on a confirm never does the destructive thing (⌘⏎ does) */
 function Cancel() {
   return (
     <Button size='xs' autoFocus onClick={closeAsk} data-part='bar-cancel'>
-      Cancel
+      Cancel <Kbd size='sm' combo='Esc' />
     </Button>
   );
 }
@@ -136,7 +144,7 @@ function Confirm({ ask }: { ask: ConfirmAsk }) {
           onClick={go}
           data-part='bar-go'
         >
-          {ask.go}
+          {ask.go} <Kbd size='sm' combo='⌘⏎' />
         </Button>
       </div>
       {(ask.warning || ask.list.length > 0) && (
@@ -286,8 +294,10 @@ function Drop({ ask }: { ask: Extract<Ask, { kind: 'drop' }> }) {
               variant={option.kind === first ? 'primary' : 'default'}
               disabled={!option.possible}
               onClick={() => void runDrop(preview.a, preview.b, option.kind)}
+              data-part={option.kind === first ? 'bar-go' : undefined}
             >
               {words.button}
+              {option.kind === first && <Kbd size='sm' combo='⌘⏎' />}
             </Button>
           </span>
         );
@@ -323,8 +333,8 @@ function Diverged({ name }: { name: string }) {
         className='inline-flex'
         {...tipAttrs(`Puts your commits on top of origin's (${short(branch?.sha ?? '')} moves)`, { side: 'end' })}
       >
-        <Button size='xs' variant='primary' onClick={() => void pullWith(name, 'rebase')}>
-          Rebase on {upstream}
+        <Button size='xs' variant='primary' onClick={() => void pullWith(name, 'rebase')} data-part='bar-go'>
+          Rebase on {upstream} <Kbd size='sm' combo='⌘⏎' />
         </Button>
       </span>
     </div>

@@ -33,6 +33,7 @@ Open a repository (⌘O); each one is a tab (⌘T, ⌘W, ⌘1–9). The front ta
 | ⌘⇧F | Fetch now |
 | ⌘I | Show or hide the detail panel |
 | ⌘Z | Undo the last change, while the bar offers it |
+| ⌘⏎ / Esc | Answer / cancel the bar's question |
 | ⌘, | Settings |
 
 Double-click a branch to switch to it. Right-click it for pull, push, new branch, rename and delete. Drag it onto another in the sidebar to rebase, merge or fast-forward.

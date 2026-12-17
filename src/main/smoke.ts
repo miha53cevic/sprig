@@ -169,7 +169,8 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await js(
       `document.querySelectorAll('[data-part="bar"] [data-part="checkbox"] input').forEach((tick) => tick.checked || tick.click())`,
     );
-    await click('[data-part="bar-go"]');
+    // ⌘⏎ answers the question, as the go button's keycap says
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }))`);
     await until('the result', `!!document.querySelector('[data-part="bar-undo"]')`);
     await shot('10b-deleted-undo');
     await click('[data-part="bar-undo"]');
