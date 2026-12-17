@@ -16,11 +16,11 @@ export function ago(seconds: number, now = Date.now() / 1000): string {
   return `${Math.floor(days / 365)} y`;
 }
 
-/** "40 s ago", from ms. */
+/** "just now", "3 min ago", from ms. */
 export function agoMs(ms: number | null): string {
   if (ms === null) return 'not yet';
   const elapsed = Math.max(0, (Date.now() - ms) / 1000);
-  if (elapsed < 60) return `${Math.max(1, Math.round(elapsed))} s ago`;
+  if (elapsed < 60) return 'just now';
   const text = ago(ms / 1000);
   return text === 'yesterday' ? text : text + ' ago';
 }

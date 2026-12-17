@@ -1,4 +1,5 @@
 // The page's entry, bundled by forge.config.ts into dist/app.js.
+import { preloadHighlighter } from '@pierre/diffs';
 import { createRoot } from 'react-dom/client';
 // Tailwind's entry names the layers, so it comes first; then lens's tokens and base styles, then sprig's
 import '../ui/styles/tailwind.css';
@@ -19,3 +20,5 @@ createRoot(document.getElementById('root')!).render(
   </ErrorBoundary>,
 );
 requestAnimationFrame(() => requestAnimationFrame(motionReady));
+// the first diff opened needn't wait for the highlighter and its themes: they load once the window is idle
+requestIdleCallback(() => void preloadHighlighter({ themes: ['github-light', 'github-dark'], langs: ['text'] }));

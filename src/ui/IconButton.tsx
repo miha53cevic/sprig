@@ -4,9 +4,9 @@ import { Spinner } from './Spinner.tsx';
 import { tipAttrs } from './Tip.tsx';
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** What it does: its accessible name, and its tooltip when it has a key */
+  /** What it does: its accessible name and its tooltip */
   label: string;
-  /** Its key. A button with one gets a tooltip that teaches it; one without needs none. */
+  /** Its key, which the tooltip teaches */
   shortcut?: string;
   /** Which edge the tooltip lines up with: end (the default), start for a control on the left */
   tipSide?: 'start' | 'end';
@@ -16,7 +16,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   busy?: boolean;
 }
 
-/** A button that is only an icon. With a key, a tooltip says what it does and its key. */
+/** A button that is only an icon: a tooltip says what it does, and its key when it has one. */
 export function IconButton({
   label,
   shortcut,
@@ -30,13 +30,13 @@ export function IconButton({
   return (
     <button
       data-part='icon-btn'
-      {...(shortcut && tipAttrs(label, { shortcut, side: tipSide }))}
+      {...tipAttrs(label, { shortcut, side: tipSide })}
       {...props}
       data-size={size}
       disabled={props.disabled || busy}
       aria-busy={busy || undefined}
       className={cn(
-        'relative inline-grid size-control flex-none place-items-center rounded-full text-muted motion-press aria-busy:cursor-progress aria-busy:opacity-100 not-disabled:hover:bg-hover-bg not-disabled:hover:text-text aria-pressed:bg-selected-bg aria-pressed:text-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--selected-ring)]',
+        'relative inline-grid size-control flex-none place-items-center rounded-full text-muted motion-press aria-busy:opacity-100 not-disabled:not-aria-pressed:hover:bg-hover-bg not-disabled:not-aria-pressed:hover:text-text aria-pressed:bg-selected-bg aria-pressed:text-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--selected-ring)]',
         size === 'sm' && 'size-control-xs',
         className,
       )}

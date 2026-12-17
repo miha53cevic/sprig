@@ -13,7 +13,7 @@ export function ContextMenu() {
   const menu = useStore((state) => state.menu);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (menu) openAt(panel.current, menu.x, menu.y);
+    if (menu) openAt(panel.current, menu.x, menu.y, () => update({ menu: null }));
     else if (panel.current?.matches(':popover-open')) panel.current.hidePopover();
   }, [menu]);
   useEffect(() => {

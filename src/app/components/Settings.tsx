@@ -4,7 +4,7 @@
 // on the right. Every change saves at once. The theme is the toolbar's swatch.
 
 import { Check, ChevronDown, FolderOpen, X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AppState } from '../../shared/contract.ts';
 import { EDITOR_IDS, EDITOR_NAMES, FETCH_CHOICES } from '../../shared/settings.ts';
 import { Button } from '../../ui/Button.tsx';
@@ -17,18 +17,20 @@ import { Switch } from '../../ui/Switch.tsx';
 import { confirm } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { tilde } from '../format.ts';
-import { useFront, useStore } from '../store.ts';
-
-type Page = 'general' | 'integrations' | 'updates' | 'repo';
+import { getState, update, useFront, useStore, type SettingsPage } from '../store.ts';
 
 const fetchLabel = (minutes: number) => (minutes ? `${minutes} min` : 'Off');
 
 export function Settings() {
   const app = useStore((state) => state.app);
   const { snapshot } = useFront();
-  const [page, setPage] = useState<Page>(snapshot ? 'repo' : 'general');
+  const [page, setPage] = useState<SettingsPage>(() => getState().settingsPage ?? (snapshot ? 'repo' : 'general'));
+  // taken: the next time Settings opens, it's on its usual first page
+  useEffect(() => {
+    if (getState().settingsPage) update({ settingsPage: null });
+  }, []);
   if (!app) return null;
-  const nav = (value: Page, label: string) => (
+  const nav = (value: SettingsPage, label: string) => (
     <button {...listRow(page === value, 'px-4 py-1 text-sm')} onClick={() => setPage(value)}>
       {label}
     </button>

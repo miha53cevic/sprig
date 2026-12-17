@@ -46,9 +46,6 @@ export class Core {
   private readonly prs = new Map<string, Map<string, Pr>>();
   private readonly repos = new Map<string, { owner: string; repo: string } | null>();
   readonly avatars: Avatars;
-  /** Settles once start() has restored the tabs: an open before that would be restored again */
-  private readonly started: Promise<void>;
-  private markStarted: () => void = () => {};
 
   private readonly settings: Settings;
   private readonly store: Store;
@@ -61,19 +58,24 @@ export class Core {
     this.platform = platform;
     this.updater = updater;
     this.avatars = new Avatars(settings.home);
-    this.started = new Promise((resolve) => (this.markStarted = resolve));
-  }
-
-  /** At start: gh's status, then the tabs that were open (or Start). */
-  async start(): Promise<void> {
-    this.gitVersion = await RepoSession.gitVersion();
-    await this.recheckGh();
-    const saved = this.store.tabs();
+    // the tabs that were open (or Start), before anything else: the page's first state has them, so it
+    // opens on their skeleton rather than on Start
+    const saved = store.tabs();
     for (const root of saved.tabs) this.tabs.push({ id: this.nextId++, root });
     if (!this.tabs.length) this.tabs.push({ id: this.nextId++, root: null });
     this.active = this.tabs[Math.min(Math.max(saved.active, 0), this.tabs.length - 1)]!.id;
-    this.markStarted();
-    await this.activate();
+  }
+
+  /** At start: the front tab's session, with gh's status checked alongside (it asks GitHub, so its PRs follow). */
+  async start(): Promise<void> {
+    this.gitVersion = await RepoSession.gitVersion();
+    const gh = this.recheckGh().then(async () => {
+      const front = this.front();
+      if (!front?.root) return;
+      await this.refreshPrs(front.root);
+      await this.session(front.id)?.refresh();
+    });
+    await Promise.all([this.activate(), gh]);
   }
 
   // ---- state ----
@@ -109,12 +111,10 @@ export class Core {
 
   /** The page needs to hear about it. */
   changed(): void {
-    // before start() has restored them, the tabs aren't the ones to keep
-    if (this.tabs.length)
-      this.store.setTabs(
-        this.tabs.map((tab) => tab.root),
-        this.tabs.findIndex((tab) => tab.id === this.active),
-      );
+    this.store.setTabs(
+      this.tabs.map((tab) => tab.root),
+      this.tabs.findIndex((tab) => tab.id === this.active),
+    );
     const front = this.front();
     this.platform.setTitle(front?.root ? basename(front.root) : 'sprig');
     this.platform.emit('app:state', this.state());
@@ -210,7 +210,6 @@ export class Core {
 
   /** Opens a repository: its tab if one is open, else in the Start tab in front, else a new tab. */
   async openRepository(path: string): Promise<string | null> {
-    await this.started;
     const root = await RepoSession.resolveRoot(path);
     if (!root) return `${path} isn't inside a git repository.`;
     const open = this.tabs.find((tab) => tab.root === root);

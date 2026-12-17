@@ -1,13 +1,12 @@
 // The bar under the toolbar: the one place sprig asks, works and answers. One thing at a time, in
 // this order: a question (it waits for you: a confirm, a new branch's name, a rename, the drop's
 // choice, a pull that can't fast-forward), then a paused rebase, merge or cherry-pick, then the
-// writes on their way, then the last result (with Undo while the session offers it), then, idle,
-// the old status bar's line: the last fetch, gh, git. A paused operation keeps its row while a
-// write or a result shows under it, so its buttons' answers aren't hidden.
+// writes on their way, then the last result (with Undo while the session offers it). With none of
+// those it isn't there: the last fetch and gh's state are in the toolbar. A paused operation keeps its
+// row while a write or a result shows under it, so its buttons' answers aren't hidden.
 
 import {
   ArrowRightLeft,
-  Check,
   CircleAlert,
   CircleCheck,
   GitBranchPlus,
@@ -31,10 +30,8 @@ import { closeAsk, dismiss, openInEditor, operation, pullWith, runDrop, undo, wr
 import { call } from '../bridge.ts';
 import { plural, short } from '../format.ts';
 import { useFront, useStore, type Ask, type ConfirmAsk } from '../store.ts';
-import { FetchState } from './Toolbar.tsx';
 
-/** `idle`: show the status line when there's nothing else (the repository's screen) */
-export function Bar({ idle }: { idle: boolean }) {
+export function Bar() {
   const ask = useStore((state) => state.ask);
   const working = useStore((state) => state.working);
   const note = useStore((state) => state.note);
@@ -48,7 +45,7 @@ export function Bar({ idle }: { idle: boolean }) {
       </div>
     );
   }
-  const under = working.length ? <Working /> : note ? <Result /> : !op && idle ? <Idle /> : null;
+  const under = working.length ? <Working /> : note ? <Result /> : null;
   if (!op && !under) return null;
   return (
     <div className='say' data-part='bar' aria-live='polite'>
@@ -440,34 +437,6 @@ function Result() {
       <IconButton label='Dismiss' size='sm' onClick={() => dismiss(note.id)}>
         <X size={13} />
       </IconButton>
-    </div>
-  );
-}
-
-/** Nothing going on: the last fetch, gh and git, as the status bar had them */
-function Idle() {
-  const { snapshot } = useFront();
-  const app = useStore((state) => state.app);
-  if (!snapshot || !app) return null;
-  const ok = snapshot.gh === 'ok';
-  const why =
-    snapshot.gh === 'ok'
-      ? `gh signed in as ${app.gh.login ?? 'you'}`
-      : snapshot.gh === 'off'
-        ? 'Turned off in Settings'
-        : snapshot.gh === 'not-github'
-          ? 'Not a GitHub repository'
-          : snapshot.gh === 'logged-out'
-            ? "gh isn't signed in: run gh auth login"
-            : "gh isn't installed: brew install gh";
-  return (
-    <div className='say-row idle' data-part='status'>
-      <FetchState />
-      <span className='grow' />
-      <span className='gh' data-part='gh-state' aria-label={why} {...tipAttrs(why, { side: 'end' })}>
-        gh{ok ? <Check size={12} className='text-add' /> : <X size={12} className='faint' />}
-      </span>
-      <span>git {app.git.version ?? '?'}</span>
     </div>
   );
 }

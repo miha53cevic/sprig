@@ -21,7 +21,7 @@ const VARIANTS = {
 };
 
 // busy looks like the button at work, not a disabled one; the spinner takes its icon's place
-const BUSY = 'aria-busy:cursor-progress aria-busy:opacity-100 aria-busy:[&>svg:not(.spin)]:hidden';
+const BUSY = 'aria-busy:opacity-100 aria-busy:[&>svg:not(.spin)]:hidden';
 
 const SIZES = {
   md: 'h-control px-3',

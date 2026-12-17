@@ -3,9 +3,11 @@
 // list opens a file's diff under it; a diff over 2000 lines, or a binary file, shows a button
 // instead. Read-only: nothing here is edited.
 
+import { getFiletypeFromFileName, preloadHighlighter, type SupportedLanguages } from '@pierre/diffs';
 import { PatchDiff } from '@pierre/diffs/react';
 import { ChevronRight, Code, Copy, FolderOpen, PanelTop, Trash2, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   BranchDetail,
   CommitDetail,
@@ -34,32 +36,52 @@ export function Detail() {
     case 'wip':
       return <WipPanel key='wip' />;
     case 'commit':
-      return <CommitPanel key={selection.sha} sha={selection.sha} />;
+      return <CommitPanel sha={selection.sha} />;
     case 'branch':
-      return <BranchPanel key={selection.name} name={selection.name} />;
+      return <BranchPanel name={selection.name} />;
     case 'worktree':
       return <WorktreePanel key={selection.path} path={selection.path} />;
     case 'stash':
-      return <StashPanel key={selection.sha} sha={selection.sha} />;
+      return <StashPanel sha={selection.sha} />;
   }
 }
 
-/** Loads something for the front tab, again whenever the snapshot changes (an agent moved things). */
-function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): T | null | undefined {
+/** How long a load may take before its skeleton shows: most are done before then, and skip it */
+const SKELETON_DELAY = 150;
+
+interface Loaded<T> {
+  /** The last value loaded, kept while the next one loads; undefined: nothing loaded yet; null: it failed */
+  value: T | null | undefined;
+  /** Whether `value` is for the deps given now, not for the ones before */
+  current: boolean;
+  /** The deps changed and their value has taken longer than SKELETON_DELAY */
+  slow: boolean;
+}
+
+/**
+ * Loads something for the front tab, again whenever the snapshot changes (an agent moved things). The panel
+ * keeps showing what it has while the next one loads, so clicking from commit to commit doesn't flash a skeleton.
+ */
+function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<T> {
   const { active, snapshot } = useFront();
-  const [value, setValue] = useState<T | null | undefined>(undefined);
+  const key = JSON.stringify(deps);
+  const [loaded, setLoaded] = useState<{ key: string; value: T | null } | null>(null);
+  const [slowKey, setSlowKey] = useState<string | null>(null);
   useEffect(() => {
     if (active === null) return;
     let live = true;
+    const timer = setTimeout(() => live && setSlowKey(key), SKELETON_DELAY);
     load(active).then(
-      (result) => live && setValue(result),
-      () => live && setValue(null),
+      (value) => live && setLoaded({ key, value }),
+      () => live && setLoaded({ key, value: null }),
     );
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [active, snapshot, ...deps]);
-  return value;
+  }, [active, snapshot, key]);
+  const current = loaded?.key === key;
+  return { value: loaded?.value, current, slow: !current && slowKey === key };
 }
 
 function Head({ title, children, actions }: { title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
@@ -108,7 +130,7 @@ const Gone = ({ what }: { what: string }) => <div className='empty'>That {what} 
 // ---- panels ----
 
 function WipPanel() {
-  const status = useLoad<StatusDetail>((tab) => call('repo:status', tab, null), []);
+  const { value: status } = useLoad<StatusDetail>((tab) => call('repo:status', tab, null), []);
   return (
     <>
       <Head
@@ -162,10 +184,10 @@ function StatusLists({ status, cwd }: { status: StatusDetail; cwd: string | unde
 }
 
 function CommitPanel({ sha }: { sha: string }) {
-  const detail = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha]);
+  const { value: detail, slow } = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha]);
   const avatars = useStore((state) => state.app?.avatars ?? {});
   const active = useStore((state) => state.app?.active ?? -1);
-  if (detail === undefined) return <Loading />;
+  if (detail === undefined || slow) return <Loading />;
   if (!detail) return <Gone what='commit' />;
   const { commit } = detail;
   const body = detail.message.slice(commit.subject.length).trim();
@@ -184,7 +206,8 @@ function CommitPanel({ sha }: { sha: string }) {
           <span className='mono'>{short(commit.sha)}</span>
           <span>
             <b>{commit.author}</b>
-            {login && <> · @{login}</>}
+            {/* the login only when it says more than the name */}
+            {login && login.toLowerCase() !== commit.author.toLowerCase() && <> · @{login}</>}
           </span>
           <span>{ago(commit.date)}</span>
           {commit.parents.length > 1 && <span>merge of {commit.parents.map(short).join(' + ')}</span>}
@@ -197,6 +220,7 @@ function CommitPanel({ sha }: { sha: string }) {
           </div>
         )}
         <FileList
+          key={commit.sha}
           title={plural(detail.files.length, 'file')}
           files={detail.files}
           folder={null}
@@ -210,8 +234,14 @@ function CommitPanel({ sha }: { sha: string }) {
 
 function BranchPanel({ name }: { name: string }) {
   const { snapshot, active } = useFront();
-  const detail = useLoad<BranchDetail | null>((tab) => call('repo:branch', tab, name), [name]);
-  const branch = snapshot?.branches.find((entry) => entry.name === name && !entry.remote);
+  const {
+    value: detail,
+    current,
+    slow,
+  } = useLoad<BranchDetail | null>((tab) => call('repo:branch', tab, name), [name]);
+  // the branch before stays on screen until this one's detail is read
+  const shown = !current && detail ? detail.name : name;
+  const branch = snapshot?.branches.find((entry) => entry.name === shown && !entry.remote);
   if (!branch) return <Gone what='branch' />;
   // the row already says the rest (upstream, PR, worktree, gone?): the panel adds only how far it is from its base
   const base = detail ? detail.base.replace(/^origin\//, '') : '';
@@ -234,7 +264,7 @@ function BranchPanel({ name }: { name: string }) {
         }
       />
       <div className='scroll'>
-        {detail === undefined ? (
+        {detail === undefined || slow ? (
           <FilesSkeleton />
         ) : !detail ? (
           <Gone what='branch' />
@@ -282,6 +312,7 @@ function BranchPanel({ name }: { name: string }) {
               ))}
             </Section>
             <FileList
+              key={detail.name}
               title={`Changes vs ${base}`}
               meta={
                 <>
@@ -305,7 +336,7 @@ function BranchPanel({ name }: { name: string }) {
 function WorktreePanel({ path }: { path: string }) {
   const { snapshot, active } = useFront();
   const tree = snapshot?.worktrees.find((entry) => entry.path === path);
-  const status = useLoad<StatusDetail | null>(
+  const { value: status } = useLoad<StatusDetail | null>(
     (tab) => (tree && !tree.prunable ? call('repo:status', tab, path) : Promise.resolve(null)),
     [path],
   );
@@ -318,7 +349,7 @@ function WorktreePanel({ path }: { path: string }) {
         actions={
           <>
             <IconButton
-              label={`Reveal in Finder: ${tree.path}`}
+              label='Reveal in Finder'
               size='sm'
               disabled={tree.prunable}
               onClick={() => void call('repo:reveal', active, tree.path)}
@@ -380,8 +411,8 @@ function WorktreePanel({ path }: { path: string }) {
 }
 
 function StashPanel({ sha }: { sha: string }) {
-  const detail = useLoad<StashDetail | null>((tab) => call('repo:stash', tab, sha), [sha]);
-  if (detail === undefined) return <Loading />;
+  const { value: detail, slow } = useLoad<StashDetail | null>((tab) => call('repo:stash', tab, sha), [sha]);
+  if (detail === undefined || slow) return <Loading />;
   if (!detail) return <Gone what='stash' />;
   const { stash } = detail;
   return (
@@ -406,6 +437,7 @@ function StashPanel({ sha }: { sha: string }) {
       </Head>
       <div className='scroll'>
         <FileList
+          key={stash.sha}
           title={plural(detail.files.length, 'file')}
           files={detail.files}
           folder={null}
@@ -443,8 +475,23 @@ interface FileListProps {
   tab?: number;
 }
 
+/** The grammars asked for in this window: each loads once */
+const preloaded = new Set<SupportedLanguages>(['text']);
+
+/**
+ * Loads the grammars of a list's files while the window is idle. Without its grammar loaded, a diff draws
+ * nothing until it is, so the first diff of each language would wait for it after the click.
+ */
+function preloadGrammars(paths: string[]): void {
+  const langs = [...new Set(paths.map(getFiletypeFromFileName))].filter((lang) => !preloaded.has(lang));
+  if (!langs.length) return;
+  for (const lang of langs) preloaded.add(lang);
+  requestIdleCallback(() => void preloadHighlighter({ themes: ['github-light', 'github-dark'], langs }));
+}
+
 function FileList({ title, meta, files, folder, spec }: FileListProps) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(files.length === 1 ? [files[0]!.path] : []));
+  useEffect(() => preloadGrammars(files.map((file) => file.path)), [files]);
   const toggle = (path: string) =>
     setOpen((now) => {
       const next = new Set(now);
@@ -475,7 +522,6 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
                 className='act'
                 size='sm'
                 label='Open in editor'
-                {...tipAttrs('Open in editor')}
                 onClick={(event) => {
                   event.stopPropagation();
                   void openInEditor(folder, file.status === 'D' ? null : file.path);
@@ -490,7 +536,9 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
                 </span>
               )}
             </div>
-            {shown && <FileDiff spec={spec(file)} folder={folder} path={file.path} />}
+            {shown && (
+              <FileDiff spec={spec(file)} folder={folder} path={file.path} lines={(file.add ?? 0) + (file.del ?? 0)} />
+            )}
           </div>
         );
       })}
@@ -498,11 +546,27 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
   );
 }
 
-function FileDiff({ spec, folder, path }: { spec: DiffSpec; folder: string | null; path: string }) {
+interface FileDiffProps {
+  spec: DiffSpec;
+  folder: string | null;
+  path: string;
+  /** Lines added and removed, for the skeleton's size (0: unknown) */
+  lines: number;
+}
+
+function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
   const { active, snapshot } = useFront();
   const light = useStore((state) => (state.app ? isLightColor(state.app.theme.bg) : false));
   const [whole, setWhole] = useState(false);
   const [diff, setDiff] = useState<DiffResult | null>(null);
+  // the highlighter draws the diff a moment after it's read (the first in a window: once it has loaded)
+  const [drawn, setDrawn] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SKELETON_DELAY);
+    return () => clearTimeout(timer);
+  }, []);
   const key = JSON.stringify(spec);
   useEffect(() => {
     if (active === null) return;
@@ -515,7 +579,18 @@ function FileDiff({ spec, folder, path }: { spec: DiffSpec; folder: string | nul
       live = false;
     };
   }, [active, key, whole, spec.kind === 'unstaged' || spec.kind === 'staged' ? snapshot : null]);
-  if (!diff) return <div className='diff-note'>Reading the diff…</div>;
+  // a layout effect, and flushSync below: the skeleton goes and the diff shows in the same frame
+  useLayoutEffect(() => {
+    const element = wrap.current;
+    if (!element || drawn) return;
+    // more than the wrapper's own top border: the diff's rows are there
+    const ready = () => element.offsetHeight > 2;
+    if (ready()) return setDrawn(true);
+    const observer = new ResizeObserver(() => ready() && flushSync(() => setDrawn(true)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [diff, drawn]);
+  if (!diff) return slow ? <DiffSkeleton lines={lines} /> : null;
   if (diff.reason === 'binary')
     return (
       <div className='diff-note diff-wrap'>
@@ -537,18 +612,40 @@ function FileDiff({ spec, folder, path }: { spec: DiffSpec; folder: string | nul
   if (diff.reason === 'empty' || !diff.patch)
     return <div className='diff-note diff-wrap'>No changes in the text (mode or whitespace only).</div>;
   return (
-    <div className='diff-wrap'>
-      <PatchDiff
-        patch={diff.patch}
-        disableWorkerPool
-        options={{
-          theme: { light: 'github-light', dark: 'github-dark' },
-          themeType: light ? 'light' : 'dark',
-          diffStyle: 'unified',
-          overflow: 'wrap',
-          disableFileHeader: true,
-        }}
-      />
+    // until it's drawn, the diff is measured out of the flow, so it never shows beside the skeleton
+    <div className={drawn ? undefined : 'diff-hold'}>
+      {!drawn && slow && <DiffSkeleton lines={lines} />}
+      <div className={drawn ? 'diff-wrap' : 'diff-wrap diff-drawing'} ref={wrap}>
+        <PatchDiff
+          patch={diff.patch}
+          disableWorkerPool
+          options={{
+            theme: { light: 'github-light', dark: 'github-dark' },
+            themeType: light ? 'light' : 'dark',
+            diffStyle: 'unified',
+            overflow: 'wrap',
+            disableFileHeader: true,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const SKELETON_LINES = ['72%', '55%', '84%', '38%', '66%', '47%'];
+
+/** A diff on its way: a hunk's header, then about as many lines of code as it has, beside their numbers */
+function DiffSkeleton({ lines }: { lines: number }) {
+  const count = lines > 0 ? Math.min(lines, SKELETON_LINES.length) : SKELETON_LINES.length;
+  return (
+    <div className='diff-skeleton' aria-hidden='true'>
+      <Skeleton width='45%' />
+      {SKELETON_LINES.slice(0, count).map((width, index) => (
+        <span key={index} className='line'>
+          <Skeleton width='18px' />
+          <Skeleton width={width} />
+        </span>
+      ))}
     </div>
   );
 }

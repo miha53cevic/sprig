@@ -1,6 +1,6 @@
 // The bar over the repository: sprig's wordmark (the tab says the repository and branch), Pull and
-// Push for HEAD (with their counts, disabled at 0), New branch; at the right, Fetch now, the code theme and the detail panel.
-// When the last fetch was is in the bar under it (Bar.tsx), while it has nothing else to say.
+// Push for HEAD (with their counts, disabled at 0), New branch; at the right, gh's state when it's in the
+// way, when the last fetch was, Fetch now, the code theme and the detail panel.
 
 import { ArrowDown, ArrowUp, GitBranchPlus, PanelRight, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { Wordmark } from '../../ui/Brand.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { ThemeMenu } from '../../ui/ThemeMenu.tsx';
-import { ask, fetchNow, pull, push, toggleDetail, useBusy } from '../actions.ts';
+import { ask, fetchNow, openSettings, pull, push, toggleDetail, useBusy } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { agoMs } from '../format.ts';
 import { useFront, useStore } from '../store.ts';
@@ -69,6 +69,10 @@ export function Toolbar() {
         <GitBranchPlus size={14} /> Branch
       </Button>
       <span className='grow' />
+      <span className='status'>
+        <GhState />
+        <FetchState />
+      </span>
       <IconButton
         label='Fetch now'
         shortcut='⌘⇧F'
@@ -97,7 +101,29 @@ export function Toolbar() {
   );
 }
 
-/** When the last fetch was, with a live dot; a click fetches. The bar's idle line starts with it. */
+/**
+ * gh, only when it's in the way: missing or signed out on a GitHub repository (not when it's turned off,
+ * or the repository isn't on GitHub). A click opens Settings on Integrations, which says how to fix it.
+ */
+function GhState() {
+  const { snapshot } = useFront();
+  if (snapshot?.gh !== 'missing' && snapshot?.gh !== 'logged-out') return null;
+  const missing = snapshot.gh === 'missing';
+  const tip = missing
+    ? "gh isn't installed, so no PRs or avatars: brew install gh"
+    : "gh isn't signed in, so no PRs or avatars: gh auth login";
+  return (
+    <>
+      <button className='fetch' data-part='gh-state' data-tip={tip} onClick={() => openSettings('integrations')}>
+        <i className='live warn' />
+        {missing ? 'gh not installed' : 'gh signed out'}
+      </button>
+      <span className='sep' />
+    </>
+  );
+}
+
+/** When the last fetch was, with a live dot; a click fetches. */
 export function FetchState() {
   const { snapshot } = useFront();
   const app = useStore((state) => state.app);

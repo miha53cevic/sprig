@@ -84,15 +84,23 @@ export function narrowOut(element: HTMLElement | null, then: () => void): void {
 }
 
 /** A ref callback: a panel that was just shown slides in from its edge, and what is beside it makes room. */
-export function slideIn(element: HTMLElement | null, edge: 'left' | 'right'): void {
-  if (!element?.offsetWidth) return;
+export function slideIn(element: HTMLElement | null, edge: 'left' | 'right'): Animation | null {
+  if (!element?.offsetWidth) return null;
   const margin = edge === 'left' ? 'marginLeft' : 'marginRight';
-  animate(element, [{ [margin]: -element.offsetWidth + 'px' }, { [margin]: '0px' }], MOTION.move, MOTION.easeOut);
+  return animate(
+    element,
+    [{ [margin]: -element.offsetWidth + 'px' }, { [margin]: '0px' }],
+    MOTION.move,
+    MOTION.easeOut,
+  );
 }
 
 /** `slideIn` played back: the panel slides out past its edge, then `then` hides it. */
-export function slideOut(element: HTMLElement | null, edge: 'left' | 'right', then: () => void): void {
-  if (!element?.offsetWidth) return then();
+export function slideOut(element: HTMLElement | null, edge: 'left' | 'right', then: () => void): Animation | null {
+  if (!element?.offsetWidth) {
+    then();
+    return null;
+  }
   const margin = edge === 'left' ? 'marginLeft' : 'marginRight';
   const animation = animate(
     element,
@@ -100,9 +108,13 @@ export function slideOut(element: HTMLElement | null, edge: 'left' | 'right', th
     MOTION.exit,
     MOTION.easeIn,
   );
-  if (!animation) return then();
+  if (!animation) {
+    then();
+    return null;
+  }
   // held at its last frame until React takes it out, so it doesn't flash back first
   animation.effect?.updateTiming({ fill: 'forwards' });
   element.style.pointerEvents = 'none';
   void animation.finished.then(then, () => {});
+  return animation;
 }

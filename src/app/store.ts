@@ -65,6 +65,8 @@ export interface Work {
   key: string | null;
 }
 
+export type SettingsPage = 'general' | 'integrations' | 'updates' | 'repo';
+
 export interface Menu {
   x: number;
   y: number;
@@ -88,6 +90,8 @@ export interface State {
   filter: Filter;
   query: string;
   settingsOpen: boolean;
+  /** The page Settings opens on, once; null: its usual first page */
+  settingsPage: SettingsPage | null;
   dialog: Dialog | null;
   menu: Menu | null;
   ask: Ask | null;
@@ -106,6 +110,7 @@ export const useStore = create<State>(() => ({
   filter: 'all',
   query: '',
   settingsOpen: false,
+  settingsPage: null,
   dialog: null,
   menu: null,
   ask: null,

@@ -7,7 +7,9 @@ import {
   Archive,
   ChevronRight,
   Cloud,
+  CloudOff,
   FolderGit2,
+  FolderX,
   GitBranch,
   GitMerge,
   GitPullRequest,
@@ -191,11 +193,25 @@ export function Sidebar() {
   );
 }
 
-/** `pressed`: the colour of the state it shows, once picked (All keeps the accent) */
-const FILTERS: { value: Filter; label: string; icon: typeof List; pressed?: string }[] = [
-  { value: 'all', label: 'All branches', icon: List },
-  { value: 'open', label: 'Open branches (not merged)', icon: GitBranch, pressed: 'aria-pressed:text-add' },
-  { value: 'merged', label: 'Merged, stacked and gone branches', icon: GitMerge, pressed: 'aria-pressed:text-breaks' },
+/**
+ * `tone`: the colour of the state it shows, always, so the icons tell the filters apart; the pressed ring
+ * says which one is picked. It names IconButton's own variants, so `cn` replaces its colours rather than
+ * stacking with them.
+ */
+const FILTERS: { value: Filter; label: string; icon: typeof List; tone: string }[] = [
+  { value: 'all', label: 'All branches', icon: List, tone: 'aria-pressed:text-text' },
+  {
+    value: 'open',
+    label: 'Open branches (not merged)',
+    icon: GitBranch,
+    tone: 'text-add not-disabled:not-aria-pressed:hover:text-add aria-pressed:text-add',
+  },
+  {
+    value: 'merged',
+    label: 'Merged, stacked and gone branches',
+    icon: GitMerge,
+    tone: 'text-breaks not-disabled:not-aria-pressed:hover:text-breaks aria-pressed:text-breaks',
+  },
 ];
 
 function FilterBar() {
@@ -218,21 +234,21 @@ function FilterBar() {
           }
         }}
       />
-      {/* Segmented's track, with icon buttons that wear the state they show once pressed */}
+      {/* Segmented's track, with icon buttons that always wear the state they show */}
       <span
         className='inline-flex flex-none gap-[2px] rounded-full bg-surface-2 p-[2px]'
         role='group'
         aria-label='Show'
       >
-        {FILTERS.map(({ value, label, icon: Icon, pressed }) => (
+        {FILTERS.map(({ value, label, icon: Icon, tone }) => (
           <IconButton
             key={value}
             data-filter={value}
             label={label}
             size='sm'
-            className={pressed}
+            tipSide='start'
+            className={tone}
             aria-pressed={filter === value}
-            {...tipAttrs(label)}
             onClick={() => update({ filter: value })}
           >
             <Icon size={14} />
@@ -272,9 +288,7 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
   };
   return (
     <div
-      className={['row', selected && 'sel', branch.head && 'head', over && 'drop', branch.state !== 'open' && 'faded']
-        .filter(Boolean)
-        .join(' ')}
+      className={['row', selected && 'sel', branch.head && 'head', over && 'drop'].filter(Boolean).join(' ')}
       onClick={() => select({ kind: 'branch', name: branch.name })}
       onDoubleClick={() => !branch.head && void switchTo(branch.name)}
       onContextMenu={(event) => {
@@ -294,8 +308,12 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
         </span>
       )}
       {branch.state === 'gone' && (
-        <span className='tag gone' {...tipAttrs("origin deleted it, and it isn't merged into a Merged-into branch")}>
-          gone?
+        <span
+          className='gone'
+          aria-label='Gone from origin'
+          {...tipAttrs("origin deleted it, and it isn't merged into a Merged-into branch")}
+        >
+          <CloudOff size={13} />
         </span>
       )}
       {counts}
@@ -304,22 +322,8 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
   );
 }
 
-/**
- * A branch's state, in its icon: the merge icon for merged (and, fainter, stacked), the branch icon
- * otherwise. Gone keeps its tag: it's a question, not a state.
- */
+/** Every branch the same icon, the checked-out one in the accent: its PR mark says how it stands. */
 function StateIcon({ branch }: { branch: Branch }) {
-  if (branch.state === 'merged' || branch.state === 'stacked') {
-    const tip =
-      branch.state === 'merged'
-        ? 'Merged: its commits are in a Merged-into branch'
-        : `Stacked: merged into ${branch.stackedInto ?? 'another branch'}, not into a Merged-into branch`;
-    return (
-      <span className={`state ${branch.state}`} {...tipAttrs(tip)}>
-        <GitMerge size={13} />
-      </span>
-    );
-  }
   return <GitBranch size={13} className={branch.head ? 'text-accent' : undefined} />;
 }
 
@@ -361,7 +365,13 @@ function WorktreeRow({
       onClick={() => select({ kind: 'worktree', path: tree.path })}
       onDoubleClick={onOpen}
     >
-      <FolderGit2 size={13} />
+      {tree.prunable ? (
+        <span className='gone' aria-label='Folder gone' {...tipAttrs("Its folder is gone: only git's record is left")}>
+          <FolderX size={13} />
+        </span>
+      ) : (
+        <FolderGit2 size={13} />
+      )}
       <span className='stack'>
         <span className='ellipsis'>
           {name}
@@ -375,15 +385,11 @@ function WorktreeRow({
           {!tree.current && !tree.main && ` · ${ago(tree.date)}`}
         </span>
       </span>
-      {tree.prunable ? (
-        <span className='tag gone' {...tipAttrs("Its folder is gone: only git's record is left")}>
-          gone
+      {!tree.prunable && !!tree.dirty && (
+        <span className='meta dirty' {...tipAttrs(plural(tree.dirty, 'changed file'))}>
+          ±{tree.dirty}
         </span>
-      ) : tree.dirty ? (
-        <span className='tag gone' {...tipAttrs(plural(tree.dirty, 'changed file'))}>
-          dirty
-        </span>
-      ) : null}
+      )}
       {tree.merged && !tree.main && (
         <span className='state merged wt-merged' {...tipAttrs('Its branch is merged')}>
           <GitMerge size={13} />

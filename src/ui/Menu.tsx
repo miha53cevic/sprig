@@ -145,17 +145,46 @@ export function MenuItem({ id, icon, shortcut, hint, danger, disabled, onSelect,
   );
 }
 
-/** Opens a menu panel at a point (a right-click's), kept 8px inside the window once it has a size. */
-export function openAt(menu: HTMLElement | null, x: number, y: number) {
+/**
+ * Whether a pointer button is down now. macOS fires contextmenu on the press, not the release, and the
+ * menu is opened from an effect, a frame or so later: by then a quick tap may already be over, so the
+ * press is followed from here rather than from the event.
+ */
+let held = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (held = true), true);
+  window.addEventListener('pointerup', () => (held = false), true);
+  window.addEventListener('pointercancel', () => (held = false), true);
+  window.addEventListener('blur', () => (held = false));
+}
+
+/**
+ * Opens a menu panel at a point (a right-click's), kept 8px inside the window once it has a size.
+ * `onCancel`: the press that opened it was cancelled, so it never opened.
+ */
+export function openAt(menu: HTMLElement | null, x: number, y: number, onCancel?: () => void) {
   if (!menu) return;
-  menu.style.right = 'auto';
-  menu.style.left = cssPx(x) + 'px';
-  menu.style.top = cssPx(y) + 'px';
-  if (!menu.matches(':popover-open')) menu.showPopover?.();
-  const box = menu.getBoundingClientRect();
-  if (box.right > window.innerWidth - 8) menu.style.left = Math.max(8, cssPx(window.innerWidth - box.width - 8)) + 'px';
-  if (box.bottom > window.innerHeight - 8)
-    menu.style.top = Math.max(8, cssPx(window.innerHeight - box.height - 8)) + 'px';
+  const show = () => {
+    menu.style.right = 'auto';
+    menu.style.left = cssPx(x) + 'px';
+    menu.style.top = cssPx(y) + 'px';
+    if (!menu.matches(':popover-open')) menu.showPopover?.();
+    const box = menu.getBoundingClientRect();
+    if (box.right > window.innerWidth - 8)
+      menu.style.left = Math.max(8, cssPx(window.innerWidth - box.width - 8)) + 'px';
+    if (box.bottom > window.innerHeight - 8)
+      menu.style.top = Math.max(8, cssPx(window.innerHeight - box.height - 8)) + 'px';
+  };
+  if (!held) return show();
+  // opened while the button is down, the popover's light dismiss would close it on the release
+  const settle = (event: Event) => {
+    window.removeEventListener('pointerup', settle, true);
+    window.removeEventListener('pointercancel', settle, true);
+    if (event.type === 'pointerup') setTimeout(show);
+    else onCancel?.();
+  };
+  window.addEventListener('pointerup', settle, true);
+  window.addEventListener('pointercancel', settle, true);
 }
 
 interface MenuSwitchProps {

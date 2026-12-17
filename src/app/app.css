@@ -1,4 +1,5 @@
 /* sprig's screens: the plan's mock (mock.css), as the app's own classes. Tokens from ui/styles/tokens.css. */
+
 @layer components {
   .grow {
     flex: 1;
@@ -106,23 +107,38 @@
     height: 7px;
     border-radius: var(--radius-full);
     background: var(--add);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--add) 25%, transparent);
     flex: none;
   }
   .live.off {
     background: var(--faint);
-    box-shadow: none;
+  }
+  .live.warn {
+    background: var(--risk);
   }
   .live.err {
     background: var(--del);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--del) 25%, transparent);
+  }
+  /* the toolbar's quiet facts, beside Fetch now: gh's state when it's in the way, the last fetch */
+  .bar .status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+  .bar .status .sep {
+    width: 1px;
+    height: 14px;
+    background: var(--line);
   }
 
   /* body */
+  /* a pane sliding in sits past the edge for a moment: cut it off, don't scroll the window */
   .body {
     flex: 1;
     min-height: 0;
     display: flex;
+    overflow-x: clip;
   }
   .pane {
     min-width: 0;
@@ -266,12 +282,18 @@
     flex: none;
     color: var(--muted);
   }
-  .row .state.stacked {
-    opacity: 0.6;
-  }
   /* a worktree row has no PR number to carry the colour, so its merge icon wears it */
   .row .state.wt-merged {
     color: var(--breaks);
+  }
+  /* gone from origin (a branch) or from disk (a worktree's folder): an icon in the warning colour */
+  .row .gone {
+    display: inline-flex;
+    flex: none;
+    color: var(--risk);
+  }
+  .row .meta.dirty {
+    color: var(--mod);
   }
   .row.drop {
     box-shadow: inset 0 0 0 2px var(--accent);
@@ -291,9 +313,6 @@
   .row > svg {
     color: var(--muted);
   }
-  .row.faded {
-    opacity: 0.6;
-  }
   .tag {
     --tone: var(--muted);
     font-size: var(--text-xs);
@@ -306,9 +325,6 @@
     line-height: 16px;
     white-space: nowrap;
     flex: none;
-  }
-  .tag.gone {
-    --tone: var(--risk);
   }
   .tag.merged {
     --tone: var(--breaks);
@@ -415,6 +431,10 @@
     white-space: nowrap;
     min-width: 0;
   }
+  /* the detail pane sliding (actions.ts: holdMessages) */
+  .graph.sliding .grow-row .msg {
+    width: var(--msg-hold);
+  }
   .grow-row .msg .t {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -464,16 +484,16 @@
     width: 100%;
     height: 100%;
   }
+  /* a soft pill in its lane's colour; the current branch's filled solid */
   .ref {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: var(--space-1);
     height: 20px;
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-xs);
+    padding: 0 var(--space-2) 0 6px;
+    border-radius: var(--radius-full);
     font-size: var(--text-xs);
-    border: 1px solid color-mix(in oklab, var(--tone) var(--tint-line), transparent);
-    background: color-mix(in oklab, var(--tone) var(--tint-strong), var(--bg));
+    background: color-mix(in oklab, var(--tone) 16%, transparent);
     color: var(--text);
     flex: none;
     cursor: default;
@@ -499,20 +519,30 @@
     font-size: var(--text-2xs);
   }
   .ref.tagref {
-    border-style: dashed;
+    border: 1px dashed var(--line-strong);
     background: transparent;
     cursor: default;
   }
   .ref.head {
-    box-shadow: 0 0 0 1px var(--tone);
+    background: var(--tone);
+    color: var(--accent-fg);
     font-weight: 600;
+  }
+  /* on the solid fill, everything in it takes the fill's text colour */
+  .ref.head > svg,
+  .ref.head .wt,
+  .ref.head .ab,
+  .ref.head .pr {
+    color: inherit;
   }
   .ref.remote {
     background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--muted);
   }
   .ref.stash {
-    border-style: dashed;
+    border: 1px dashed var(--line-strong);
+    background: transparent;
     cursor: default;
   }
   .ref .ab {
@@ -682,6 +712,27 @@
   .diff-wrap {
     border-top: 1px solid var(--line);
   }
+  .diff-hold {
+    position: relative;
+  }
+  /* drawn but not shown yet: still measured, so its height says when the highlighter is done */
+  .diff-drawing {
+    position: absolute;
+    inset: 0 0 auto;
+    visibility: hidden;
+  }
+  .diff-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .diff-skeleton .line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
   .diff-note {
     display: flex;
     align-items: center;
@@ -754,18 +805,6 @@
   }
   .say-row .warn {
     font-size: var(--text-xs);
-  }
-  .say-row.idle {
-    font-size: var(--text-xs);
-    color: var(--muted);
-    white-space: nowrap;
-    gap: var(--space-3);
-  }
-  .say-row.idle .gh {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    cursor: default;
   }
   .say-more {
     display: flex;

@@ -6,7 +6,7 @@ import { applyTheme } from '../../shared/theme.ts';
 import { Wordmark } from '../../ui/Brand.tsx';
 import { slideIn } from '../../ui/motion.ts';
 import { Skeleton } from '../../ui/Skeleton.tsx';
-import { setPanes, undoLast } from '../actions.ts';
+import { holdMessages, setPanes, undoLast } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { getState, update, useFront, useStore } from '../store.ts';
 import { Bar } from './Bar.tsx';
@@ -39,13 +39,13 @@ export function App() {
       {settingsOpen || !tab?.root || !snapshot ? (
         <>
           {/* no toolbar here: the bar shows only when it has something to say */}
-          <Bar idle={false} />
+          <Bar />
           {settingsOpen ? <Settings /> : !tab?.root ? <Start /> : <Opening />}
         </>
       ) : (
         <>
           <Toolbar />
-          <Bar idle />
+          <Bar />
           <Panes />
         </>
       )}
@@ -96,7 +96,9 @@ function Panes() {
   );
 }
 
-const slideInRight = (element: HTMLElement | null) => slideIn(element, 'right');
+const slideInRight = (element: HTMLElement | null) => {
+  if (element) holdMessages(() => slideIn(element, 'right'));
+};
 
 const LIMITS = { side: [170, 420], detail: [280, 720] } as const;
 

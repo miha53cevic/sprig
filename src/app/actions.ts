@@ -7,7 +7,7 @@ import type { RepoSnapshot } from '../shared/types.ts';
 import { slideOut } from '../ui/motion.ts';
 import { call, on } from './bridge.ts';
 import { plural } from './format.ts';
-import { getState, update, useStore, type Ask, type ConfirmAsk, type Selection } from './store.ts';
+import { getState, update, useStore, type Ask, type ConfirmAsk, type Selection, type SettingsPage } from './store.ts';
 
 const GRAPH_PAGE = 1500;
 /** How long a result without Undo stays before the bar goes back to its idle line */
@@ -96,7 +96,28 @@ export function setPanes(next: Partial<ReturnType<typeof getState>['panes']>): v
 
 export function toggleDetail(): void {
   if (!getState().panes.detailOpen) return setPanes({ detailOpen: true });
-  slideOut(document.querySelector<HTMLElement>('.pane.detail'), 'right', () => setPanes({ detailOpen: false }));
+  holdMessages(() =>
+    slideOut(document.querySelector<HTMLElement>('.pane.detail'), 'right', () => setPanes({ detailOpen: false })),
+  );
+}
+
+/**
+ * While the detail pane slides, the graph's messages keep the width they have now (opening: the one
+ * they end at), so their text is cut once, not again in every frame; the columns after them still
+ * move with the pane's edge.
+ */
+export function holdMessages(slide: () => Animation | null): void {
+  const graph = document.querySelector<HTMLElement>('.graph');
+  const width = graph?.querySelector<HTMLElement>('.grow-row .msg')?.offsetWidth;
+  const animation = slide();
+  if (!graph || !width || !animation) return;
+  graph.style.setProperty('--msg-hold', width + 'px');
+  graph.classList.add('sliding');
+  const release = () => {
+    graph.classList.remove('sliding');
+    graph.style.removeProperty('--msg-hold');
+  };
+  void animation.finished.then(release, release);
 }
 
 // ---- the bar: results, writes on their way, questions ----
@@ -374,4 +395,9 @@ const OPERATION_LABELS = { continue: 'Continuing…', skip: 'Skipping this commi
 export async function operation(action: 'continue' | 'skip' | 'abort'): Promise<void> {
   const tab = front();
   await write(tab, OPERATION_LABELS[action], () => call('repo:operation', tab, action));
+}
+
+/** Settings, open on one of its pages */
+export function openSettings(page: SettingsPage): void {
+  update({ settingsOpen: true, settingsPage: page });
 }

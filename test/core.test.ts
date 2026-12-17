@@ -90,6 +90,8 @@ test('the tabs come back on the next start', async () => {
   await first.openRepository(f.repo);
   first.dispose();
   const second = makeCore(home).core;
+  // before start(): the page's first state already has them, so it opens on their skeleton, not Start
+  expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
   await second.start();
   expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
 });
