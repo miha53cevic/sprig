@@ -10,7 +10,7 @@ import { IconButton } from '../../ui/IconButton.tsx';
 import { ThemeMenu } from '../../ui/ThemeMenu.tsx';
 import { ask, fetchNow, openSettings, pull, push, toggleDetail, useBusy } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { agoMs } from '../format.ts';
+import { agoMs, pushInfo } from '../format.ts';
 import { useFront, useStore } from '../store.ts';
 
 export function Toolbar() {
@@ -23,9 +23,7 @@ export function Toolbar() {
   if (!snapshot) return null;
   const head = snapshot.branches.find((branch) => branch.head) ?? null;
   const behind = head?.upstream ? head.behind : 0;
-  // a branch origin doesn't have yet: Push publishes it
-  const publish = !!head && !head.upstream && snapshot.hasOrigin;
-  const ahead = head ? (head.upstream ? head.ahead : head.aheadBase) : 0;
+  const { publish, ahead, can } = head ? pushInfo(head, snapshot.hasOrigin) : { publish: false, ahead: 0, can: false };
   const busy = snapshot.operation !== null;
   return (
     <div className='bar' data-part='toolbar'>
@@ -42,7 +40,7 @@ export function Toolbar() {
       <Button
         size='sm'
         busy={pushing}
-        disabled={!head || busy || (!publish && ahead === 0)}
+        disabled={!can || busy}
         onClick={() => head && void push(head.name)}
         tip={
           publish

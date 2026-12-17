@@ -1,4 +1,6 @@
-// How the page writes times, counts and paths.
+// How the page writes times, counts and paths, and what a branch's Push does.
+
+import type { Branch } from '../shared/types.ts';
 
 /** "12 min", "2 h", "yesterday", "3 days", "2 w", "4 mo", from seconds since the epoch. */
 export function ago(seconds: number, now = Date.now() / 1000): string {
@@ -28,6 +30,16 @@ export function agoMs(ms: number | null): string {
 export { plural } from '../shared/plural.ts';
 
 export const short = (sha: string) => sha.slice(0, 7);
+
+/**
+ * What Push does for a branch: `publish` it (origin hasn't got it), or send its `ahead` commits (against
+ * its upstream, else its base); `can`: there's an origin and something to do.
+ */
+export function pushInfo(branch: Branch, hasOrigin: boolean): { publish: boolean; ahead: number; can: boolean } {
+  const publish = !branch.upstream && hasOrigin;
+  const ahead = branch.upstream ? branch.ahead : branch.aheadBase;
+  return { publish, ahead, can: hasOrigin && (publish || ahead > 0) };
+}
 
 /** A copy of `set` with `key` in it (`on`) or not; without `on`, flipped. */
 export function toggled<T>(set: Set<T>, key: T, on = !set.has(key)): Set<T> {

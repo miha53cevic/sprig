@@ -1,6 +1,7 @@
 // The pure parts: lane layout, the cleanups' candidates, settings, gh's parsers, the IPC parsers.
 
 import { expect, test } from 'bun:test';
+import { pushInfo } from '../src/app/format.ts';
 import { parseGithubRemote, parsePrs } from '../src/gh/gh.ts';
 import { layoutLanes } from '../src/git/lanes.ts';
 import { branchCandidates, worktreeCandidates } from '../src/repo/cleanup.ts';
@@ -170,4 +171,12 @@ test('IPC parsers refuse what the contract does not allow', () => {
   expect(PARSERS['repo:diff']([1, { kind: 'nope', path: 'a' }, false])).toBeNull();
   expect(PARSERS['repo:diff']([1, { kind: 'commit', sha: 'a'.repeat(40), path: 'a.ts' }, false])).not.toBeNull();
   expect(PARSERS['repo:drop']([1, 'a', 'b', 'squash'])).toBeNull();
+});
+
+test("push: publish a branch origin hasn't got, push one ahead, nothing without an origin", () => {
+  const ahead = branch('feat', { upstream: 'origin/feat', ahead: 2 });
+  expect(pushInfo(ahead, true)).toEqual({ publish: false, ahead: 2, can: true });
+  expect(pushInfo(branch('feat', { upstream: 'origin/feat' }), true).can).toBe(false);
+  expect(pushInfo(branch('new', { aheadBase: 3 }), true)).toEqual({ publish: true, ahead: 3, can: true });
+  expect(pushInfo(branch('new', { aheadBase: 3 }), false)).toEqual({ publish: false, ahead: 3, can: false });
 });

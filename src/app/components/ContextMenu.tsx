@@ -6,7 +6,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { MenuItem, MenuPanel, MenuSection, MenuSeparator, openAt } from '../../ui/Menu.tsx';
 import { ask, askDelete, pull, push, switchTo } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { short } from '../format.ts';
+import { pushInfo, short } from '../format.ts';
 import { getState, update, useFront, useStore, type Menu } from '../store.ts';
 
 export function ContextMenu() {
@@ -41,7 +41,7 @@ function Items({ menu }: { menu: Menu }): ReactNode {
   if (target.kind === 'branch') {
     const branch = snapshot.branches.find((entry) => entry.name === target.name);
     if (!branch) return null;
-    const ahead = branch.upstream ? branch.ahead : branch.aheadBase;
+    const { publish, ahead, can } = pushInfo(branch, snapshot.hasOrigin);
     return (
       <MenuSection title={branch.name}>
         <MenuItem
@@ -60,13 +60,8 @@ function Items({ menu }: { menu: Menu }): ReactNode {
         >
           Pull
         </MenuItem>
-        <MenuItem
-          icon={<ArrowUp size={14} />}
-          hint={ahead}
-          disabled={snapshot.hasOrigin ? !!branch.upstream && ahead === 0 : true}
-          onSelect={() => void push(branch.name)}
-        >
-          {branch.upstream ? 'Push' : 'Publish'}
+        <MenuItem icon={<ArrowUp size={14} />} hint={ahead} disabled={!can} onSelect={() => void push(branch.name)}>
+          {publish ? 'Publish' : 'Push'}
         </MenuItem>
         <MenuSeparator />
         <MenuItem
