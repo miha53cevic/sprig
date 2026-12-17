@@ -72,7 +72,7 @@ test('changes not committed here block what runs here', async () => {
   const session = await open(f.repo);
   expect(await options(session, 'feat', 'main')).toEqual([
     'rebase false this folder has changes not committed null',
-    `merge false ${f.repo} has changes not committed null`,
+    'merge false this folder has changes not committed null',
     "ff false main has commits feat doesn't null",
   ]);
 });
@@ -93,6 +93,18 @@ test('a branch checked out in a worktree: the rebase runs there', async () => {
   expect((await options(session, 'feat', 'main'))[0]).toBe(`rebase false ${tree} has changes not committed ${tree}`);
 });
 
+test('a fast-forward onto a worktree with changes says so', async () => {
+  f = fixture();
+  sh(f.repo, 'checkout', '-q', '-b', 'feat');
+  f.commit('on feat');
+  sh(f.repo, 'checkout', '-q', '--detach');
+  const tree = join(f.dir, 'tree');
+  sh(f.repo, 'worktree', 'add', '-q', tree, 'main');
+  f.write('x.txt', 'dirty\n', tree);
+  const session = await open(f.repo);
+  expect((await options(session, 'feat', 'main'))[2]).toBe(`ff false ${tree} has changes not committed ${tree}`);
+});
+
 test('onto a remote branch: only a rebase', async () => {
   f = fixture();
   diverged();
@@ -101,7 +113,7 @@ test('onto a remote branch: only a rebase', async () => {
   const [rebase, merge, ff] = await options(session, 'feat', 'origin/main');
   expect(rebase).toBe('rebase true null null');
   expect(merge).toBe('merge false a remote branch can only be rebased onto null');
-  expect(ff).toStartWith('ff false');
+  expect(ff).toBe('ff false a remote branch can only be rebased onto null');
 });
 
 test('nothing for a branch on itself, or one that is not there', async () => {

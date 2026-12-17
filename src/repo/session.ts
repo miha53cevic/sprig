@@ -10,7 +10,7 @@ import { changedFiles, commitFiles, fileDiff } from '../git/diff.ts';
 import { layoutLanes } from '../git/lanes.ts';
 import { readCommit, readLog, readMessage, readRange } from '../git/log.ts';
 import * as ops from '../git/ops.ts';
-import { baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
+import { aheadBehind, baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
 import { cleanMessage, git, gitRaw } from '../git/run.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../git/stashes.ts';
 import { changedPaths, readOperation, readStatus } from '../git/status.ts';
@@ -540,61 +540,44 @@ export class RepoSession {
   }
 
   async dropPreview(a: string, b: string): Promise<DropPreview | null> {
-    const branchA = this.branchNamed(a);
-    const isRemoteB = this.snapshot?.remotes.some((remote) => remote.name === b);
-    if (!branchA || (!this.branchNamed(b) && !isRemoteB) || a === b) return null;
-    const refB = this.branchNamed(b) ? 'refs/heads/' + b : 'refs/remotes/' + b;
-    const counts = await gitRaw(this.root, ['rev-list', '--left-right', '--count', `${refB}...refs/heads/${a}`]);
-    const [behindA = 0, aheadA = 0] = counts.stdout
-      .trim()
-      .split(/\s+/)
-      .map((count) => Number(count) || 0);
-    const dirty = this.snapshot!.uncommitted > 0;
-    const whereA = this.where(a);
-    const whereB = isRemoteB ? null : this.where(b);
-    const busy = (where: string | null) =>
-      (where ? (this.snapshot!.worktrees.find((w) => w.path === where)?.dirty ?? 0) : 0) > 0;
-    const rebaseWhere = whereA ?? this.root;
-    const rebaseBlocked = whereA ? busy(whereA) : dirty;
-    const mergeWhere = whereB ?? this.root;
-    const mergeBlocked = isRemoteB
-      ? 'a remote branch can only be rebased onto'
-      : whereB
-        ? busy(whereB)
-          ? `${whereB} has changes not committed`
-          : null
-        : dirty
-          ? 'this folder has changes not committed'
-          : null;
-    const canFf = !isRemoteB && (await ops.canFastForward(this.root, refB, 'refs/heads/' + a));
+    const remoteB = !this.branchNamed(b) && !!this.snapshot?.remotes.some((remote) => remote.name === b);
+    if (!this.branchNamed(a) || a === b || (!this.branchNamed(b) && !remoteB)) return null;
+    const refA = 'refs/heads/' + a;
+    const refB = this.refOf(b);
+    const [aheadA, behindA] = await aheadBehind(this.root, refB, refA);
+    const canFf = !remoteB && (await ops.canFastForward(this.root, refB, refA));
+    // a rebase runs where A is checked out; a merge where B is, or here after switching to it;
+    // a fast-forward where B is checked out, else on the ref alone
+    const rebaseIn = this.where(a) ?? this.root;
+    const mergeIn = this.where(b) ?? this.root;
+    const ffIn = this.where(b);
+    const changes = (where: string | null) =>
+      where && this.hasChanges(where)
+        ? `${where === this.root ? 'this folder' : where} has changes not committed`
+        : null;
+    const onRemote = remoteB ? 'a remote branch can only be rebased onto' : null;
+    /** The first reason it can't run, if any: none, and it can */
+    const option = (kind: DropKind, where: string | null, ...reasons: (string | null)[]) => {
+      const why = reasons.find((reason) => reason !== null) ?? null;
+      return { kind, possible: why === null, why, where: where === this.root ? null : where };
+    };
     return {
       a,
       b,
       aheadA,
       behindA,
       options: [
-        {
-          kind: 'rebase',
-          possible: !rebaseBlocked && behindA > 0,
-          why: rebaseBlocked
-            ? `${rebaseWhere === this.root ? 'this folder' : rebaseWhere} has changes not committed`
-            : behindA === 0
-              ? `${a} already has every commit of ${b}`
-              : null,
-          where: whereA ? (whereA === this.root ? null : whereA) : null,
-        },
-        {
-          kind: 'merge',
-          possible: !mergeBlocked && aheadA > 0,
-          why: mergeBlocked ?? (aheadA === 0 ? `${b} already has every commit of ${a}` : null),
-          where: mergeWhere === this.root ? null : mergeWhere,
-        },
-        {
-          kind: 'ff',
-          possible: canFf && aheadA > 0 && !(whereB && busy(whereB)),
-          why: isRemoteB ? null : !canFf ? `${b} has commits ${a} doesn't` : aheadA === 0 ? 'nothing to move' : null,
-          where: whereB && whereB !== this.root ? whereB : null,
-        },
+        option('rebase', rebaseIn, changes(rebaseIn), behindA ? null : `${a} already has every commit of ${b}`),
+        option('merge', mergeIn, onRemote, changes(mergeIn), aheadA ? null : `${b} already has every commit of ${a}`),
+        // what can never fast-forward says so before a folder's changes, which only hold it up
+        option(
+          'ff',
+          ffIn,
+          onRemote,
+          canFf ? null : `${b} has commits ${a} doesn't`,
+          aheadA ? null : 'nothing to move',
+          changes(ffIn),
+        ),
       ],
     };
   }
