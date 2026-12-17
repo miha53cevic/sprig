@@ -119,10 +119,18 @@ export interface BranchInputs {
 }
 
 /** Which state a branch is in, from the facts (pure: the tests run the plan's table through it). */
-export function branchState(facts: { merged: boolean; pr: Pr | null; mergedInto: string[]; upstreamGone: boolean }): {
+export function branchState(facts: {
+  merged: boolean;
+  pr: Pr | null;
+  mergedInto: string[];
+  upstreamGone: boolean;
+  /** No commits of its own and never pushed: just created, not merged, though git's --merged lists it */
+  fresh?: boolean;
+}): {
   state: BranchState;
   stackedInto: string | null;
 } {
+  if (facts.fresh && !facts.pr) return { state: 'open', stackedInto: null };
   if (facts.merged) return { state: 'merged', stackedInto: null };
   if (facts.pr?.state === 'merged') {
     if (facts.mergedInto.includes(facts.pr.base)) return { state: 'merged', stackedInto: null };
@@ -165,7 +173,13 @@ export async function readBranches(
       const isBase = inputs.mergedInto.includes(name);
       const { state, stackedInto } = isBase
         ? { state: 'open' as const, stackedInto: null }
-        : branchState({ merged: merged.has(name), pr, mergedInto: inputs.mergedInto, upstreamGone: track.gone });
+        : branchState({
+            merged: merged.has(name),
+            pr,
+            mergedInto: inputs.mergedInto,
+            upstreamGone: track.gone,
+            fresh: aheadBase === 0 && !ref.upstream,
+          });
       return {
         name,
         remote: false,
@@ -197,6 +211,7 @@ export async function readBranches(
     return { name, short, sha: ref.sha, notLocal: !tracked.has(name) && !localNames.has(short) };
   });
 
-  branches.sort((one, other) => Number(other.head) - Number(one.head) || other.date - one.date);
+  // newest first, and not the current one first: a checkout moves nothing
+  branches.sort((one, other) => other.date - one.date || one.name.localeCompare(other.name));
   return { branches, remotes, refs };
 }

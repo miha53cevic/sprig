@@ -70,7 +70,21 @@ describe('branch states', () => {
     expect(by['feat/wip']!.aheadBase).toBe(2);
     expect(by['feat/wip']!.head).toBe(true);
     expect(by['main']!.protected).toBe(true);
-    expect(branches[0]!.name).toBe('feat/wip');
+    expect(branches.map((branch) => branch.date)).toEqual(branches.map((branch) => branch.date).sort((a, b) => b - a));
+  });
+
+  test('checking out an older branch leaves the order as it was', async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/old');
+    f.commit('old');
+    sh(f.repo, 'checkout', '-q', 'main');
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/new');
+    f.commit('new');
+    const before = (await readBranches(f.repo, inputs())).branches.map((branch) => branch.name);
+    expect(before.slice(0, 2)).toEqual(['feat/new', 'feat/old']);
+    sh(f.repo, 'checkout', '-q', 'main');
+    const after = await readBranches(f.repo, inputs());
+    expect(after.branches.map((branch) => branch.name)).toEqual(before);
+    expect(after.branches.find((branch) => branch.head)!.name).toBe('main');
   });
 
   test('a PR merged into main makes a squash-merged branch merged; into another branch, stacked', async () => {
@@ -105,6 +119,18 @@ describe('branch states', () => {
     expect(branchState({ merged: false, pr: merged, mergedInto: ['main'], upstreamGone: false }).state).toBe('stacked');
     expect(branchState({ merged: false, pr: null, mergedInto: ['main'], upstreamGone: true }).state).toBe('gone');
     expect(branchState({ merged: false, pr: null, mergedInto: ['main'], upstreamGone: false }).state).toBe('open');
+    expect(branchState({ merged: true, pr: null, mergedInto: ['main'], upstreamGone: false, fresh: true }).state).toBe(
+      'open',
+    );
+    expect(
+      branchState({ merged: true, pr: merged, mergedInto: ['main'], upstreamGone: false, fresh: true }).state,
+    ).toBe('merged');
+  });
+
+  test('a branch just created at main, with nothing of its own, is open', async () => {
+    sh(f.repo, 'branch', 'feat/new');
+    const { branches } = await readBranches(f.repo, inputs());
+    expect(branches.find((entry) => entry.name === 'feat/new')!.state).toBe('open');
   });
 
   test('origin/HEAD names the default branch', async () => {
