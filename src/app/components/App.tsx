@@ -6,7 +6,7 @@ import { PANE_WIDTHS } from '../../shared/contract.ts';
 import { applyTheme } from '../../shared/theme.ts';
 import { Wordmark } from '../../ui/Brand.tsx';
 import { slideIn } from '../../ui/motion.ts';
-import { Skeleton } from '../../ui/Skeleton.tsx';
+import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { holdMessages, setPanes, undoLast } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { getState, update, useFront, useStore } from '../store.ts';
@@ -24,7 +24,9 @@ import { Toolbar } from './Toolbar.tsx';
 export function App() {
   const app = useStore((state) => state.app);
   const settingsOpen = useStore((state) => state.settingsOpen);
-  const { tab, snapshot } = useFront();
+  const { tab, snapshot, active } = useFront();
+  // a repository opens whole: its skeleton stays until the history's first page is read too
+  const graph = useStore((state) => (active === null ? undefined : state.graphs[active]));
   const themeName = app?.theme.name;
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function App() {
   return (
     <>
       <TabStrip />
-      {settingsOpen || !tab?.root || !snapshot ? (
+      {settingsOpen || !tab?.root || !snapshot || !graph ? (
         <>
           {/* no toolbar here: the bar shows only when it has something to say */}
           <Bar />
@@ -56,15 +58,20 @@ export function App() {
   );
 }
 
-/** A repository on its way to its first snapshot: the window's shape, in skeleton, under the toolbar's. */
+/**
+ * A repository on its way to its first snapshot and history: the window's shape, in skeleton, under the
+ * toolbar's. It shows only once the opening has taken a moment, so a quick one goes straight to the panes.
+ */
 function Opening() {
   const panes = useStore((state) => state.panes);
   return (
     <>
       <div className='bar' data-part='opening'>
         <Wordmark className='mr-2' />
-        <Skeleton size='sm' round width='84px' />
-        <Skeleton size='sm' round width='84px' />
+        <Pending label='Opening' className='flex gap-2'>
+          <Skeleton size='sm' round width='84px' />
+          <Skeleton size='sm' round width='84px' />
+        </Pending>
       </div>
       <div className='body'>
         <div className='pane side' style={{ width: panes.side }}>

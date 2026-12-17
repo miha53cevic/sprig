@@ -1,8 +1,7 @@
 // The two cleanups, the only dialogs left: each is a list with a tick per row, too tall for the
 // bar (Bar.tsx), where every other question is asked. Cancel is focused; the red button names the action.
 
-import { useEffect, useState, type ReactNode } from 'react';
-import type { CleanupPreview, WorktreeCandidate } from '../../shared/types.ts';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../../ui/Button.tsx';
 import { Checkbox } from '../../ui/Checkbox.tsx';
 import { Choice } from '../../ui/Choice.tsx';
@@ -22,11 +21,20 @@ export function Dialogs() {
   );
 }
 
-/** The keys ticked in a list, and a setter for one of them */
-function useTicked() {
+/**
+ * The keys ticked in a list, and a setter for one of them. They start over, as the list says, each time a
+ * list comes (set while rendering, so the first frame already has them), and so does `fresh`.
+ */
+function useTicked<T>(list: T | null | undefined, initial: (list: T) => string[], fresh: () => void) {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [seen, setSeen] = useState(list);
+  if (list !== seen) {
+    setSeen(list);
+    setTicked(new Set(list ? initial(list) : []));
+    fresh();
+  }
   const tick = (key: string, on: boolean) => setTicked((now) => toggled(now, key, on));
-  return { ticked, setTicked, tick };
+  return { ticked, tick };
 }
 
 interface CleanupProps {
@@ -90,19 +98,15 @@ function Cleanup({ part, title, description, go, count, onGo, rows, skipped, chi
 }
 
 function BranchCleanup() {
-  const open = useStore((state) => state.dialog?.kind === 'branch-cleanup');
+  const dialog = useStore((state) => (state.dialog?.kind === 'branch-cleanup' ? state.dialog : null));
+  const preview = dialog?.preview;
   const { active, snapshot } = useFront();
-  const [preview, setPreview] = useState<CleanupPreview | null>(null);
-  const { ticked, setTicked, tick } = useTicked();
   const [remote, setRemote] = useState(false);
-  useEffect(() => {
-    if (!open || active === null) return setPreview(null);
-    void call('repo:branchCleanup', active).then((result) => {
-      setPreview(result);
-      setTicked(new Set(result?.branches.filter((candidate) => candidate.ticked).map((candidate) => candidate.name)));
-      setRemote(false);
-    });
-  }, [open]);
+  const { ticked, tick } = useTicked(
+    preview,
+    (list) => list.branches.filter((candidate) => candidate.ticked).map((candidate) => candidate.name),
+    () => setRemote(false),
+  );
   const run = () => {
     if (active === null) return;
     closeDialog();
@@ -165,19 +169,15 @@ function BranchCleanup() {
 }
 
 function WorktreeCleanup() {
-  const open = useStore((state) => state.dialog?.kind === 'worktree-cleanup');
+  const dialog = useStore((state) => (state.dialog?.kind === 'worktree-cleanup' ? state.dialog : null));
+  const list = dialog?.preview;
   const { active, snapshot } = useFront();
-  const [list, setList] = useState<{ worktrees: WorktreeCandidate[]; skipped: string[] } | null>(null);
-  const { ticked, setTicked, tick } = useTicked();
   const [branches, setBranches] = useState(false);
-  useEffect(() => {
-    if (!open || active === null) return setList(null);
-    void call('repo:worktreeCleanup', active).then((result) => {
-      setList(result);
-      setTicked(new Set(result?.worktrees.filter((candidate) => candidate.ticked).map((candidate) => candidate.path)));
-      setBranches(false);
-    });
-  }, [open]);
+  const { ticked, tick } = useTicked(
+    list,
+    (found) => found.worktrees.filter((candidate) => candidate.ticked).map((candidate) => candidate.path),
+    () => setBranches(false),
+  );
   const run = () => {
     if (active === null) return;
     closeDialog();

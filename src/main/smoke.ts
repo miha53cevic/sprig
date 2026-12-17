@@ -80,13 +80,17 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await until('the page', `!!document.querySelector('[data-part="tabs"]')`);
     await shot('01-start');
 
-    // the history held back: the graph's skeleton under its header
+    // the history held back: the repository opens on its skeleton until the graph's first page is read too
+    // (the skeleton shows once the wait passes 150ms: shot's own pause is longer)
     const graph = hold('repo:graph');
     await window.core.openRepository(repo);
-    await until('the graph skeleton', `!!document.querySelector('.grow-row.skel')`);
+    await until(
+      'the opening skeleton',
+      `!!document.querySelector('[data-part="opening"]') && !!document.querySelector('.grow-row.skel')`,
+    );
     await shot('02a-graph-loading');
     graph();
-    await until('the graph', `document.querySelectorAll('.grow-row').length > 5`);
+    await until('the graph', `document.querySelectorAll('.grow-row:not(.skel)').length > 5`);
     await shot('02-graph');
 
     await click('.grow-row.wip');
@@ -96,13 +100,30 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await pause(800);
     await shot('03-uncommitted');
 
+    // a commit from the graph opens on its row's header at once; only its files wait
     const commit = hold('repo:commit');
     await click('.grow-row:not(.wip):nth-child(3)');
-    await until('the commit skeleton', `!!document.querySelector('.detail [aria-label="Reading"]')`);
+    await until('the commit header', `!!document.querySelector('.detail .dhead .title')`);
+    await until('its files skeleton', `!!document.querySelector('.detail [aria-label="Reading the files"]')`);
     await shot('04a-commit-loading');
     commit();
-    await until('a commit', `!!document.querySelector('.detail .dhead .title')`);
+    await until('a commit', `!!document.querySelector('.detail .file')`);
     await shot('04-commit');
+
+    // the next commit held back: the one before stays, dimmed, rather than turning into a skeleton
+    const before = await js<string>(`document.querySelector('.detail .panel .title').textContent`);
+    const next = hold('repo:commit');
+    await click('.grow-row:not(.wip):nth-child(5)');
+    await until(
+      'the commit before, dimmed',
+      `document.querySelector('.detail .panel.stale .title')?.textContent === ${JSON.stringify(before)}`,
+    );
+    await shot('04b-commit-switching');
+    next();
+    await until(
+      'the next commit',
+      `!document.querySelector('.detail .panel.stale') && document.querySelector('.detail .panel .title')?.textContent !== ${JSON.stringify(before)}`,
+    );
 
     await click('[data-branch="feat/graph"]');
     await until('a branch', `document.querySelector('.detail .title')?.textContent === 'feat/graph'`);

@@ -8,7 +8,7 @@ import { Bot, Cloud, FolderGit2, GitBranch, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGENT_EMAIL } from '../../shared/agent.ts';
 import type { Branch, GraphRow, RepoSnapshot } from '../../shared/types.ts';
-import { Skeleton } from '../../ui/Skeleton.tsx';
+import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { loadMore, openBranchMenu, select, switchTo } from '../actions.ts';
 import { ago, plural, short } from '../format.ts';
@@ -67,7 +67,7 @@ const SKELETON_WIDTHS = ['62%', '48%', '71%', '39%', '55%', '66%', '44%', '58%',
 /** The graph's rows before its first page comes: a lane of dots, and a message, author, date and sha each. */
 function GraphRowsSkeleton() {
   return (
-    <div aria-label='Reading the history' className='flex flex-col'>
+    <Pending label='Reading the history' className='flex flex-col'>
       {SKELETON_WIDTHS.map((width, index) => (
         <div key={index} className='grow-row skel'>
           {/* where the first lane's dots are */}
@@ -80,7 +80,7 @@ function GraphRowsSkeleton() {
           <Skeleton width='52px' />
         </div>
       ))}
-    </div>
+    </Pending>
   );
 }
 

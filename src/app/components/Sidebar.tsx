@@ -22,10 +22,10 @@ import { useState, type DragEvent } from 'react';
 import type { Branch, Pr, Worktree } from '../../shared/types.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
-import { Skeleton } from '../../ui/Skeleton.tsx';
+import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
-import { askClearStashes, dropOn, openBranchMenu, select, switchTo } from '../actions.ts';
+import { askClearStashes, dropOn, openBranchMenu, openCleanup, select, switchTo } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { ago, plural, worktreeName } from '../format.ts';
 import { update, useFront, useStore, type Filter } from '../store.ts';
@@ -38,7 +38,7 @@ const NAME_WIDTHS = ['46%', '64%', '38%', '58%', '50%'];
 /** The sidebar before the repository's first snapshot: the filter, and a section of branch rows. */
 export function SidebarSkeleton() {
   return (
-    <div aria-label='Reading the branches'>
+    <Pending label='Reading the branches'>
       <div className='filter'>
         <Skeleton size='sm' />
       </div>
@@ -51,7 +51,7 @@ export function SidebarSkeleton() {
           <Skeleton width={width} />
         </div>
       ))}
-    </div>
+    </Pending>
   );
 }
 
@@ -94,7 +94,7 @@ export function Sidebar() {
             <CleanupMark
               part='branch-cleanup-mark'
               label={`Clean up ${cleanable.length}`}
-              onClick={() => update({ dialog: { kind: 'branch-cleanup' } })}
+              onClick={() => void openCleanup('branch-cleanup')}
             />
           ) : undefined,
         )}
@@ -134,7 +134,7 @@ export function Sidebar() {
                 <CleanupMark
                   part='worktree-cleanup-mark'
                   label={`Clean up ${worktreesCleanable.length}`}
-                  onClick={() => update({ dialog: { kind: 'worktree-cleanup' } })}
+                  onClick={() => void openCleanup('worktree-cleanup')}
                 />
               ) : undefined,
             )}

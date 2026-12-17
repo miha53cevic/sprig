@@ -5,7 +5,7 @@
 
 import { create } from 'zustand';
 import { PANE_WIDTHS, type AppState, type DropPreview, type Panes } from '../shared/contract.ts';
-import type { GraphRow, RepoSnapshot } from '../shared/types.ts';
+import type { CleanupPreview, GraphRow, RepoSnapshot, WorktreeCandidate } from '../shared/types.ts';
 
 export type Selection =
   | { kind: 'wip' }
@@ -44,8 +44,13 @@ export type Ask =
   | { kind: 'rename'; name: string }
   | { kind: 'diverged'; name: string };
 
-/** The cleanups keep a dialog: a list with a tick per row is too tall for the bar. */
-export type Dialog = { kind: 'branch-cleanup' } | { kind: 'worktree-cleanup' };
+/**
+ * The cleanups keep a dialog: a list with a tick per row is too tall for the bar. Each opens with what it
+ * offers once that's read (undefined: still looking; null: it couldn't look).
+ */
+export type Dialog =
+  | { kind: 'branch-cleanup'; preview?: CleanupPreview | null }
+  | { kind: 'worktree-cleanup'; preview?: { worktrees: WorktreeCandidate[]; skipped: string[] } | null };
 
 /** A write's result in the bar */
 export interface Note {

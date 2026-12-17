@@ -138,6 +138,25 @@
     }
   }
 
+  /*
+   * Skeletons for a load that may be quick (ui/Pending): they hold their space but show only once it has taken
+   * 150ms, fading in, so a fast read never paints them and one that lands just after is a faint shimmer, not a blink.
+   */
+  .pending {
+    animation: pending-in 150ms ease-out 150ms both;
+  }
+  @keyframes pending-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* less motion: still the wait, then at once */
+  @media (prefers-reduced-motion: reduce) {
+    .pending {
+      animation-duration: 0s;
+    }
+  }
+
   .spin {
     animation: spin 0.9s linear infinite;
   }
@@ -167,7 +186,8 @@
     *::after {
       transition: none !important;
     }
-    :not(.spin) {
+    /* nor the wait before a skeleton shows: without it, every quick load would flash one again */
+    :not(.spin, .pending) {
       animation: none !important;
     }
   }

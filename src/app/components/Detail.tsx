@@ -10,17 +10,20 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { flushSync } from 'react-dom';
 import type {
   BranchDetail,
+  Commit,
   CommitDetail,
   DiffResult,
   DiffSpec,
   FileChange,
+  Stash,
   StashDetail,
   StatusDetail,
 } from '../../shared/types.ts';
 import { isLightColor } from '../../shared/theme.ts';
 import { Button } from '../../ui/Button.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
-import { Skeleton } from '../../ui/Skeleton.tsx';
+import { cn } from '../../ui/cn.ts';
+import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askDelete, askDropStash, askRemoveWorktree, openInEditor, select, toggleDetail } from '../actions.ts';
 import { call } from '../bridge.ts';
@@ -46,21 +49,24 @@ export function Detail() {
   }
 }
 
-/** How long a load may take before its skeleton shows: most are done before then, and skip it */
-const SKELETON_DELAY = 150;
+/** How long a load may take before the panel it replaces dims: most are done before then */
+const SLOW_AFTER = 150;
+/** The longest the panel before waits for the next one's diff to be drawn (useHold) */
+const HOLD_LIMIT = 1000;
 
 interface Loaded<T> {
   /** The last value loaded, kept while the next one loads; undefined: nothing loaded yet; null: it failed */
   value: T | null | undefined;
   /** Whether `value` is for the deps given now, not for the ones before */
   current: boolean;
-  /** The deps changed and their value has taken longer than SKELETON_DELAY */
+  /** The deps changed and their value has taken longer than SLOW_AFTER */
   slow: boolean;
 }
 
 /**
  * Loads something for the front tab, again whenever the snapshot changes (an agent moved things). The panel
- * keeps showing what it has while the next one loads, so clicking from commit to commit doesn't flash a skeleton.
+ * keeps showing what it has while the next one loads (dimmed once it's slow), so clicking from commit to commit
+ * never flashes a skeleton.
  */
 function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<T> {
   const { active, snapshot } = useFront();
@@ -70,7 +76,7 @@ function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<
   useEffect(() => {
     if (active === null) return;
     let live = true;
-    const timer = setTimeout(() => live && setSlowKey(key), SKELETON_DELAY);
+    const timer = setTimeout(() => live && setSlowKey(key), SLOW_AFTER);
     load(active).then(
       (value) => live && setLoaded({ key, value }),
       () => live && setLoaded({ key, value: null }),
@@ -82,6 +88,36 @@ function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<
   }, [active, snapshot, key]);
   const current = loaded?.key === key;
   return { value: loaded?.value, current, slow: !current && slowKey === key };
+}
+
+/**
+ * A commit or stash with one file opens its diff on its own. When the next one comes, the one before stays
+ * on screen while the next is drawn out of sight (`held`), and they swap once its diff is drawn (`onDrawn`),
+ * so the diff doesn't collapse to its file row and grow back on every step. Never longer than HOLD_LIMIT.
+ */
+function useHold<T>(value: T | null | undefined, id: (value: T) => string, single: (value: T) => boolean) {
+  const last = useRef<T | null>(null);
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const before = last.current;
+  const held = value && before && id(before) !== id(value) && single(value) && drawn !== id(value) ? value : null;
+  const visible = held ? before : value;
+  if (visible) last.current = visible;
+  const heldId = held ? id(held) : null;
+  useEffect(() => {
+    if (!heldId) return;
+    const timer = setTimeout(() => setDrawn(heldId), HOLD_LIMIT);
+    return () => clearTimeout(timer);
+  }, [heldId]);
+  return { visible, held, onDrawn: () => heldId && setDrawn(heldId) };
+}
+
+/** A panel's content: `stale` dims it (the next one is slow to come), `held` keeps it out of sight while it's drawn */
+function Panel({ stale, held, children }: { stale?: boolean; held?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn('panel', stale && 'stale', held && 'held')} aria-hidden={held || undefined}>
+      {children}
+    </div>
+  );
 }
 
 function Head({ title, children, actions }: { title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
@@ -103,27 +139,32 @@ function Head({ title, children, actions }: { title: ReactNode; children?: React
 const FILE_WIDTHS = ['52%', '68%', '41%', '60%', '47%'];
 
 /** A file list on its way: a row per file, its status letter and its name. */
+const FileRowsSkeleton = () =>
+  FILE_WIDTHS.map((width, index) => (
+    <div key={index} className='flex h-[26px] items-center gap-2 px-3'>
+      <Skeleton size='icon' className='size-3' />
+      <Skeleton width={width} />
+      <Skeleton width='36px' className='ml-auto' />
+    </div>
+  ));
+
 const FilesSkeleton = () => (
-  <div aria-label='Reading the files' className='pt-2'>
-    {FILE_WIDTHS.map((width, index) => (
-      <div key={index} className='flex h-[26px] items-center gap-2 px-3'>
-        <Skeleton size='icon' className='size-3' />
-        <Skeleton width={width} />
-        <Skeleton width='36px' className='ml-auto' />
-      </div>
-    ))}
-  </div>
+  <Pending label='Reading the files' className='pt-2'>
+    <FileRowsSkeleton />
+  </Pending>
 );
 
-/** A whole panel on its way (a commit, a stash): its title, its facts, then its files. */
+/** A whole panel on its way, when nothing about it is known yet (a commit not in the graph's loaded rows) */
 const Loading = () => (
-  <>
-    <div className='dhead' aria-label='Reading'>
+  <Pending label='Reading' className='panel'>
+    <div className='dhead'>
       <Skeleton width='70%' className='h-[0.9em]' />
       <Skeleton width='45%' />
     </div>
-    <FilesSkeleton />
-  </>
+    <div className='pt-2'>
+      <FileRowsSkeleton />
+    </div>
+  </Pending>
 );
 const Gone = ({ what }: { what: string }) => <div className='empty'>That {what} isn't there any more.</div>;
 
@@ -183,16 +224,48 @@ function StatusLists({ status, cwd }: { status: StatusDetail; cwd: string | unde
   );
 }
 
+/** A commit as the graph's rows have it, for its panel before its detail is read; null: not in the rows loaded */
+function useGraphCommit(sha: string): Commit | null {
+  return useStore((state) => {
+    const active = state.app?.active;
+    const rows = active === undefined ? undefined : state.graphs[active]?.rows;
+    return rows?.find((row) => row.commit.sha === sha)?.commit ?? null;
+  });
+}
+
 function CommitPanel({ sha }: { sha: string }) {
   const { value: detail, slow } = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha]);
-  const avatars = useStore((state) => state.app?.avatars ?? {});
-  if (detail === undefined || slow) return <Loading />;
-  if (!detail) return <Gone what='commit' />;
-  const { commit } = detail;
-  const body = detail.message.slice(commit.subject.length).trim();
-  const login = avatars[commit.email.toLowerCase()];
+  const known = useGraphCommit(sha);
+  const { visible, held, onDrawn } = useHold(
+    detail,
+    (value) => value.commit.sha,
+    (value) => value.files.length === 1,
+  );
+  // nothing read yet: the header from the graph's row, so only the files wait
+  if (visible === undefined) return known ? <CommitView commit={known} detail={null} /> : <Loading />;
+  if (!visible) return <Gone what='commit' />;
   return (
     <>
+      <CommitView commit={visible.commit} detail={visible} stale={slow} />
+      {held && <CommitView commit={held.commit} detail={held} held onDrawn={onDrawn} />}
+    </>
+  );
+}
+
+interface ViewProps<T> {
+  /** null: not read yet */
+  detail: T | null;
+  stale?: boolean;
+  held?: boolean;
+  onDrawn?: () => void;
+}
+
+function CommitView({ commit, detail, stale, held, onDrawn }: ViewProps<CommitDetail> & { commit: Commit }) {
+  const avatars = useStore((state) => state.app?.avatars ?? {});
+  const body = detail ? detail.message.slice(commit.subject.length).trim() : '';
+  const login = avatars[commit.email.toLowerCase()];
+  return (
+    <Panel stale={stale} held={held}>
       <Head
         title={commit.subject}
         actions={
@@ -218,15 +291,20 @@ function CommitPanel({ sha }: { sha: string }) {
             <p className='message'>{body}</p>
           </div>
         )}
-        <FileList
-          key={commit.sha}
-          title={plural(detail.files.length, 'file')}
-          files={detail.files}
-          folder={null}
-          spec={(file) => ({ kind: 'commit', sha: commit.sha, path: file.path })}
-        />
+        {detail ? (
+          <FileList
+            key={commit.sha}
+            title={plural(detail.files.length, 'file')}
+            files={detail.files}
+            folder={null}
+            spec={(file) => ({ kind: 'commit', sha: commit.sha, path: file.path })}
+            onDrawn={onDrawn}
+          />
+        ) : (
+          <FilesSkeleton />
+        )}
       </div>
-    </>
+    </Panel>
   );
 }
 
@@ -237,14 +315,14 @@ function BranchPanel({ name }: { name: string }) {
     current,
     slow,
   } = useLoad<BranchDetail | null>((tab) => call('repo:branch', tab, name), [name]);
-  // the branch before stays on screen until this one's detail is read
+  // the branch before stays on screen, whole, until this one's detail is read
   const shown = !current && detail ? detail.name : name;
   const branch = snapshot?.branches.find((entry) => entry.name === shown);
   if (!branch) return <Gone what='branch' />;
   // the row already says the rest (upstream, PR, worktree, gone?): the panel adds only how far it is from its base
   const base = detail ? detail.base.replace(/^origin\//, '') : '';
   return (
-    <>
+    <Panel stale={slow}>
       <Head
         title={branch.name}
         actions={
@@ -262,7 +340,7 @@ function BranchPanel({ name }: { name: string }) {
         }
       />
       <div className='scroll'>
-        {detail === undefined || slow ? (
+        {detail === undefined ? (
           <FilesSkeleton />
         ) : !detail ? (
           <Gone what='branch' />
@@ -326,7 +404,7 @@ function BranchPanel({ name }: { name: string }) {
           </>
         )}
       </div>
-    </>
+    </Panel>
   );
 }
 
@@ -409,11 +487,27 @@ function WorktreePanel({ path }: { path: string }) {
 
 function StashPanel({ sha }: { sha: string }) {
   const { value: detail, slow } = useLoad<StashDetail | null>((tab) => call('repo:stash', tab, sha), [sha]);
-  if (detail === undefined || slow) return <Loading />;
-  if (!detail) return <Gone what='stash' />;
-  const { stash } = detail;
+  const { snapshot } = useFront();
+  const known = snapshot?.stashes.find((stash) => stash.sha === sha) ?? null;
+  const { visible, held, onDrawn } = useHold(
+    detail,
+    (value) => value.stash.sha,
+    (value) => value.files.length === 1,
+  );
+  // nothing read yet: the header from the snapshot's stashes, so only the files wait
+  if (visible === undefined) return known ? <StashView stash={known} detail={null} /> : <Loading />;
+  if (!visible) return <Gone what='stash' />;
   return (
     <>
+      <StashView stash={visible.stash} detail={visible} stale={slow} />
+      {held && <StashView stash={held.stash} detail={held} held onDrawn={onDrawn} />}
+    </>
+  );
+}
+
+function StashView({ stash, detail, stale, held, onDrawn }: ViewProps<StashDetail> & { stash: Stash }) {
+  return (
+    <Panel stale={stale} held={held}>
       <Head
         title={stash.message}
         actions={
@@ -433,15 +527,20 @@ function StashPanel({ sha }: { sha: string }) {
         </div>
       </Head>
       <div className='scroll'>
-        <FileList
-          key={stash.sha}
-          title={plural(detail.files.length, 'file')}
-          files={detail.files}
-          folder={null}
-          spec={(file) => ({ kind: 'stash', index: stash.index, path: file.path })}
-        />
+        {detail ? (
+          <FileList
+            key={stash.sha}
+            title={plural(detail.files.length, 'file')}
+            files={detail.files}
+            folder={null}
+            spec={(file) => ({ kind: 'stash', index: stash.index, path: file.path })}
+            onDrawn={onDrawn}
+          />
+        ) : (
+          <FilesSkeleton />
+        )}
       </div>
-    </>
+    </Panel>
   );
 }
 
@@ -469,6 +568,8 @@ interface FileListProps {
   /** The worktree these files are in, for Open in editor; null: this tab's folder */
   folder: string | null;
   spec: (file: FileChange) => DiffSpec;
+  /** The one file's diff, opened on its own, is drawn or says why there's none (useHold) */
+  onDrawn?: () => void;
 }
 
 /** The grammars asked for in this window: each loads once */
@@ -485,7 +586,7 @@ function preloadGrammars(paths: string[]): void {
   requestIdleCallback(() => void preloadHighlighter({ themes: ['github-light', 'github-dark'], langs }));
 }
 
-function FileList({ title, meta, files, folder, spec }: FileListProps) {
+function FileList({ title, meta, files, folder, spec, onDrawn }: FileListProps) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(files.length === 1 ? [files[0]!.path] : []));
   useEffect(() => preloadGrammars(files.map((file) => file.path)), [files]);
   const toggle = (path: string) => setOpen((now) => toggled(now, path));
@@ -527,7 +628,13 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
               )}
             </div>
             {shown && (
-              <FileDiff spec={spec(file)} folder={folder} path={file.path} lines={(file.add ?? 0) + (file.del ?? 0)} />
+              <FileDiff
+                spec={spec(file)}
+                folder={folder}
+                path={file.path}
+                lines={(file.add ?? 0) + (file.del ?? 0)}
+                onDrawn={files.length === 1 ? onDrawn : undefined}
+              />
             )}
           </div>
         );
@@ -542,21 +649,17 @@ interface FileDiffProps {
   path: string;
   /** Lines added and removed, for the skeleton's size (0: unknown) */
   lines: number;
+  onDrawn?: () => void;
 }
 
-function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
+function FileDiff({ spec, folder, path, lines, onDrawn }: FileDiffProps) {
   const { active, snapshot } = useFront();
   const light = useStore((state) => (state.app ? isLightColor(state.app.theme.bg) : false));
   const [whole, setWhole] = useState(false);
   const [diff, setDiff] = useState<DiffResult | null>(null);
   // the highlighter draws the diff a moment after it's read (the first in a window: once it has loaded)
   const [drawn, setDrawn] = useState(false);
-  const [slow, setSlow] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), SKELETON_DELAY);
-    return () => clearTimeout(timer);
-  }, []);
   const key = JSON.stringify(spec);
   useEffect(() => {
     if (active === null) return;
@@ -580,8 +683,14 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [diff, drawn]);
-  if (!diff) return slow ? <DiffSkeleton lines={lines} /> : null;
-  if (diff.reason === 'binary')
+  // a note in place of the diff: binary, too large to show at once, or nothing changed in the text
+  const note =
+    !!diff &&
+    (diff.reason === 'binary' || (diff.reason === 'large' && !whole) || diff.reason === 'empty' || !diff.patch);
+  useEffect(() => {
+    if (drawn || note) onDrawn?.();
+  }, [drawn, note]);
+  if (diff?.reason === 'binary')
     return (
       <div className='diff-note diff-wrap'>
         Binary file: no text diff.
@@ -590,7 +699,7 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
         </Button>
       </div>
     );
-  if (diff.reason === 'large' && !whole)
+  if (diff?.reason === 'large' && !whole)
     return (
       <div className='diff-note diff-wrap'>
         A large diff ({diff.lines.toLocaleString()} lines).
@@ -599,25 +708,31 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
         </Button>
       </div>
     );
-  if (diff.reason === 'empty' || !diff.patch)
-    return <div className='diff-note diff-wrap'>No changes in the text (mode or whitespace only).</div>;
+  if (note) return <div className='diff-note diff-wrap'>No changes in the text (mode or whitespace only).</div>;
   return (
-    // until it's drawn, the diff is measured out of the flow, so it never shows beside the skeleton
+    // until it's drawn, the diff is measured out of the flow, so it never shows beside the skeleton. The
+    // skeleton keeps its place from the read to the drawing: mounting it again would start its wait over
     <div className={drawn ? undefined : 'diff-hold'}>
-      {!drawn && slow && <DiffSkeleton lines={lines} />}
-      <div className={drawn ? 'diff-wrap' : 'diff-wrap diff-drawing'} ref={wrap}>
-        <PatchDiff
-          patch={diff.patch}
-          disableWorkerPool
-          options={{
-            theme: { light: 'github-light', dark: 'github-dark' },
-            themeType: light ? 'light' : 'dark',
-            diffStyle: 'unified',
-            overflow: 'wrap',
-            disableFileHeader: true,
-          }}
-        />
-      </div>
+      {!drawn && (
+        <Pending label='Reading the diff'>
+          <DiffSkeleton lines={lines} />
+        </Pending>
+      )}
+      {diff?.patch && (
+        <div className={drawn ? 'diff-wrap' : 'diff-wrap diff-drawing'} ref={wrap}>
+          <PatchDiff
+            patch={diff.patch}
+            disableWorkerPool
+            options={{
+              theme: { light: 'github-light', dark: 'github-dark' },
+              themeType: light ? 'light' : 'dark',
+              diffStyle: 'unified',
+              overflow: 'wrap',
+              disableFileHeader: true,
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

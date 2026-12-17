@@ -7,7 +7,16 @@ import type { RepoSnapshot } from '../shared/types.ts';
 import { slideOut } from '../ui/motion.ts';
 import { call, on } from './bridge.ts';
 import { plural } from './format.ts';
-import { getState, update, useStore, type Ask, type ConfirmAsk, type Selection, type SettingsPage } from './store.ts';
+import {
+  getState,
+  update,
+  useStore,
+  type Ask,
+  type ConfirmAsk,
+  type Dialog,
+  type Selection,
+  type SettingsPage,
+} from './store.ts';
 
 const GRAPH_PAGE = 1500;
 /** How long a result without Undo stays before the bar goes back to its idle line */
@@ -204,6 +213,31 @@ export function confirm(question: Omit<ConfirmAsk, 'kind' | Optional> & Partial<
 
 export const closeAsk = () => update({ ask: null });
 export const closeDialog = () => update({ dialog: null });
+
+/** How long a cleanup waits for its list before it opens without it (on the list's skeleton) */
+const CLEANUP_WAIT = 150;
+let cleanupOpening = 0;
+
+/**
+ * Opens a cleanup on what it offers: a quick read opens straight onto its list, at its own height, and a
+ * slow one opens at CLEANUP_WAIT on a skeleton that the list then replaces.
+ */
+export async function openCleanup(kind: Dialog['kind']): Promise<void> {
+  const tab = getState().app?.active;
+  if (tab === undefined) return;
+  const opening = ++cleanupOpening;
+  let opened = false;
+  const timer = setTimeout(() => {
+    opened = true;
+    update({ dialog: { kind } });
+  }, CLEANUP_WAIT);
+  const read = kind === 'branch-cleanup' ? call('repo:branchCleanup', tab) : call('repo:worktreeCleanup', tab);
+  const preview = await read.catch(() => null);
+  clearTimeout(timer);
+  // a later opening took over, or the dialog was closed while it looked
+  if (opening !== cleanupOpening || (opened && getState().dialog?.kind !== kind)) return;
+  update({ dialog: { kind, preview } as Dialog });
+}
 
 // ---- branches ----
 
