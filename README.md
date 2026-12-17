@@ -1,4 +1,4 @@
-<p align="center"><img src="src/icons/icon.png" width="96" alt=""></p>
+![](src/icons/icon.svg)
 
 # sprig
 
