@@ -165,10 +165,7 @@ export interface RepoSnapshot {
   worktrees: Worktree[];
   stashes: Stash[];
   tags: Tag[];
-  /** Uncommitted here: counts for the graph's top row */
-  staged: number;
-  unstaged: number;
-  /** Distinct files among them: a partly staged file is in both lists and counts once here */
+  /** Files with changes not committed here, for the graph's top row: a partly staged file counts once */
   uncommitted: number;
   operation: Operation | null;
   /** When the last fetch finished (ms); null: not in this run */

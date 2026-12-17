@@ -25,7 +25,7 @@ export function agoMs(ms: number | null): string {
   return text === 'yesterday' ? text : text + ' ago';
 }
 
-export const plural = (count: number, word: string, many = word + 's') => `${count} ${count === 1 ? word : many}`;
+export { plural } from '../shared/plural.ts';
 
 export const short = (sha: string) => sha.slice(0, 7);
 

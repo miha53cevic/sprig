@@ -11,7 +11,7 @@ import { layoutLanes } from '../git/lanes.ts';
 import { readCommit, readLog, readMessage, readRange } from '../git/log.ts';
 import * as ops from '../git/ops.ts';
 import { baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
-import { cleanMessage, git, GitError, gitRaw } from '../git/run.ts';
+import { cleanMessage, git, gitRaw } from '../git/run.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../git/stashes.ts';
 import { readOperation, readStatus } from '../git/status.ts';
 import { readWorktrees } from '../git/worktrees.ts';
@@ -23,6 +23,7 @@ import type {
   WorktreeRemovePreview,
   WriteResult,
 } from '../shared/contract.ts';
+import { plural } from '../shared/plural.ts';
 import type { RepoSettings } from '../shared/settings.ts';
 import type {
   BranchDetail,
@@ -64,8 +65,12 @@ export interface SessionHost {
   changed(snapshot: RepoSnapshot): void;
 }
 
-const message = (error: unknown) =>
-  error instanceof GitError ? error.message : error instanceof Error ? error.message : String(error);
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** One undo for several steps, last first: each was taken against the state the next one left */
+const undoAll = (undos: (() => Promise<void>)[]) => async (): Promise<void> => {
+  for (const undo of [...undos].reverse()) await undo();
+};
 
 const fail = (error: unknown, code?: Extract<WriteResult, { ok: false }>['code']): WriteResult => ({
   ok: false,
@@ -200,8 +205,6 @@ export class RepoSession {
       worktrees,
       stashes,
       tags,
-      staged: status.staged.length,
-      unstaged: status.unstaged.length,
       uncommitted: new Set([...status.staged, ...status.unstaged].map((file) => file.path)).size,
       operation,
       fetchedAt: this.fetchedAt,
@@ -462,12 +465,7 @@ export class RepoSession {
         await ops.deleteRemoteBranch(this.root, branch.upstream);
         remoteNote = ' and on origin';
       }
-      return this.done(`Deleted ${name}${remoteNote}`, {
-        label: 'delete ' + name,
-        run: async () => {
-          for (const undo of undos) await undo();
-        },
-      });
+      return this.done(`Deleted ${name}${remoteNote}`, { label: 'delete ' + name, run: undoAll(undos) });
     });
   }
 
@@ -540,8 +538,11 @@ export class RepoSession {
     if (!branchA || (!this.branchNamed(b) && !isRemoteB) || a === b) return null;
     const refB = this.branchNamed(b) ? 'refs/heads/' + b : 'refs/remotes/' + b;
     const counts = await gitRaw(this.root, ['rev-list', '--left-right', '--count', `${refB}...refs/heads/${a}`]);
-    const [behindA, aheadA] = counts.stdout.trim().split(/\s+/).map(Number);
-    const dirty = this.snapshot!.unstaged + this.snapshot!.staged > 0;
+    const [behindA = 0, aheadA = 0] = counts.stdout
+      .trim()
+      .split(/\s+/)
+      .map((count) => Number(count) || 0);
+    const dirty = this.snapshot!.uncommitted > 0;
     const whereA = this.where(a);
     const whereB = isRemoteB ? null : this.where(b);
     const busy = (where: string | null) =>
@@ -562,35 +563,29 @@ export class RepoSession {
     return {
       a,
       b,
-      aheadA: aheadA || 0,
-      behindA: behindA || 0,
+      aheadA,
+      behindA,
       options: [
         {
           kind: 'rebase',
-          possible: !rebaseBlocked && (behindA ?? 0) > 0,
+          possible: !rebaseBlocked && behindA > 0,
           why: rebaseBlocked
             ? `${rebaseWhere === this.root ? 'this folder' : rebaseWhere} has changes not committed`
-            : (behindA ?? 0) === 0
+            : behindA === 0
               ? `${a} already has every commit of ${b}`
               : null,
           where: whereA ? (whereA === this.root ? null : whereA) : null,
         },
         {
           kind: 'merge',
-          possible: !mergeBlocked && (aheadA ?? 0) > 0,
-          why: mergeBlocked ?? ((aheadA ?? 0) === 0 ? `${b} already has every commit of ${a}` : null),
+          possible: !mergeBlocked && aheadA > 0,
+          why: mergeBlocked ?? (aheadA === 0 ? `${b} already has every commit of ${a}` : null),
           where: mergeWhere === this.root ? null : mergeWhere,
         },
         {
           kind: 'ff',
-          possible: canFf && (aheadA ?? 0) > 0 && !(whereB && busy(whereB)),
-          why: isRemoteB
-            ? null
-            : !canFf
-              ? `${b} has commits ${a} doesn't`
-              : (aheadA ?? 0) === 0
-                ? 'nothing to move'
-                : null,
+          possible: canFf && aheadA > 0 && !(whereB && busy(whereB)),
+          why: isRemoteB ? null : !canFf ? `${b} has commits ${a} doesn't` : aheadA === 0 ? 'nothing to move' : null,
           where: whereB && whereB !== this.root ? whereB : null,
         },
       ],
@@ -626,7 +621,7 @@ export class RepoSession {
           return {
             ok: false,
             code: 'conflicts',
-            error: `Stopped for conflicts in ${operation.conflicts.length} file${operation.conflicts.length === 1 ? '' : 's'}.`,
+            error: `Stopped for conflicts in ${plural(operation.conflicts.length, 'file')}.`,
           };
         throw error;
       }
@@ -648,7 +643,7 @@ export class RepoSession {
         }
         const next = await readOperation(this.root);
         return this.done(
-          next ? `Continued: conflicts in ${next.conflicts.length} files` : `Finished the ${operation.kind}`,
+          next ? `Continued: conflicts in ${plural(next.conflicts.length, 'file')}` : `Finished the ${operation.kind}`,
         );
       }
       if (action === 'skip') {
@@ -723,13 +718,8 @@ export class RepoSession {
         }
       }
       if (failed.length && !done) return { ok: false, error: failed.join('\n') };
-      const text = `Deleted ${done} branch${done === 1 ? '' : 'es'}${failed.length ? ` · ${failed.length} failed` : ''}`;
-      return this.done(text, {
-        label: 'cleanup',
-        run: async () => {
-          for (const undo of undos) await undo();
-        },
-      });
+      const text = `Deleted ${plural(done, 'branch', 'branches')}${failed.length ? ` · ${failed.length} failed` : ''}`;
+      return this.done(text, { label: 'cleanup', run: undoAll(undos) });
     });
   }
 
@@ -753,15 +743,8 @@ export class RepoSession {
         }
       }
       return this.done(
-        `Removed ${removed} worktree${removed === 1 ? '' : 's'}${branchUndos.length ? ` and ${branchUndos.length} branch${branchUndos.length === 1 ? '' : 'es'}` : ''}`,
-        branchUndos.length
-          ? {
-              label: 'the branches',
-              run: async () => {
-                for (const undo of branchUndos) await undo();
-              },
-            }
-          : undefined,
+        `Removed ${plural(removed, 'worktree')}${branchUndos.length ? ` and ${plural(branchUndos.length, 'branch', 'branches')}` : ''}`,
+        branchUndos.length ? { label: 'the branches', run: undoAll(branchUndos) } : undefined,
       );
     });
   }
@@ -782,11 +765,9 @@ export class RepoSession {
       const stashes = await readStashes(this.root);
       // newest last, so they come back in their order
       for (const stash of stashes) await dropStash(this.root, stash);
-      return this.done(`Dropped ${stashes.length} stash${stashes.length === 1 ? '' : 'es'}`, {
+      return this.done(`Dropped ${plural(stashes.length, 'stash', 'stashes')}`, {
         label: 'clear stashes',
-        run: async () => {
-          for (const stash of [...stashes].reverse()) await restoreStash(this.root, stash);
-        },
+        run: undoAll(stashes.map((stash) => () => restoreStash(this.root, stash))),
       });
     });
   }
@@ -813,7 +794,7 @@ export class RepoSession {
     }
   }
 
-  /** For the tests and the status bar: git's version. */
+  /** git's version, for Settings' Integrations page */
   static async gitVersion(): Promise<string | null> {
     try {
       return /git version (\S+)/.exec(await git(process.cwd(), ['--version']))?.[1] ?? null;

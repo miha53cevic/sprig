@@ -76,7 +76,7 @@ test('calls name a tab: its session answers, a Start tab refuses', async () => {
   await Bun.sleep(300);
   const snapshot = await core.handlers['repo:snapshot'](tab);
   expect(snapshot?.head).toBe('main');
-  expect([snapshot?.staged, snapshot?.unstaged, snapshot?.uncommitted]).toEqual([1, 2, 2]);
+  expect(snapshot?.uncommitted).toBe(2);
   expect((await core.handlers['repo:create'](tab, 'feat/x', 'main', false)).ok).toBe(true);
   expect((await core.handlers['repo:switch'](tab, 'feat/x')).ok).toBe(true);
   await core.newTab();

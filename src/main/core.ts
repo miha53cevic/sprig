@@ -9,6 +9,7 @@ import { ghStatus, githubRepo, listPrs } from '../gh/gh.ts';
 import { findGit } from '../git/run.ts';
 import { RepoSession } from '../repo/session.ts';
 import type { AppState, Args, Call, Command, Events, Recent, Result, Tab } from '../shared/contract.ts';
+import { releaseUrl } from '../shared/release.ts';
 import { patchAppSettings, patchRepoSettings } from '../shared/settings.ts';
 import { THEMES, themeNamed } from '../shared/theme.ts';
 import type { GhStatus, Pr, RepoSnapshot } from '../shared/types.ts';
@@ -322,8 +323,8 @@ export class Core {
     'app:openReleaseNotes': () => {
       const state = this.updater?.state;
       const version = state?.kind === 'available' ? state.version : this.platform.version;
-      if (/^\d+\.\d+\.\d+$/.test(version))
-        this.platform.openExternal(`https://github.com/miha53cevic/sprig/releases/tag/v${version}`);
+      const url = releaseUrl(version);
+      if (url) this.platform.openExternal(url);
     },
     'app:recheckGh': () => this.recheckGh(),
     'app:setPanes': (panes) => this.store.setPanes(panes),

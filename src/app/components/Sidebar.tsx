@@ -24,7 +24,7 @@ import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askClearStashes, dropOn, openBranchMenu, select, switchTo } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { ago, worktreeName } from '../format.ts';
+import { ago, plural, worktreeName } from '../format.ts';
 import { update, useFront, useStore, type Filter } from '../store.ts';
 
 const DRAG_TYPE = 'application/x-sprig-branch';
@@ -356,7 +356,7 @@ function WorktreeRow({
           gone
         </span>
       ) : tree.dirty ? (
-        <span className='tag gone' {...tipAttrs(`${tree.dirty} changed ${tree.dirty === 1 ? 'file' : 'files'}`)}>
+        <span className='tag gone' {...tipAttrs(plural(tree.dirty, 'changed file'))}>
           dirty
         </span>
       ) : null}

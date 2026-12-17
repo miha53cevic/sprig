@@ -308,9 +308,6 @@
   .tag.ok {
     --tone: var(--add);
   }
-  .tag.bad {
-    --tone: var(--del);
-  }
   /* a PR's icon and number: a link, so it's underlined under the pointer and nothing more */
   .pr {
     display: inline-flex;

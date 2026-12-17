@@ -159,8 +159,11 @@ export function ask(question: Ask): void {
   update({ ask: question, menu: null });
 }
 
-export function confirm(question: Omit<ConfirmAsk, 'kind'>): void {
-  ask({ kind: 'confirm', ...question });
+type Optional = 'list' | 'warning' | 'tick' | 'option';
+
+/** A confirm in the bar; what it leaves out it doesn't have (no list, no warning, no ticks). */
+export function confirm(question: Omit<ConfirmAsk, 'kind' | Optional> & Partial<Pick<ConfirmAsk, Optional>>): void {
+  ask({ kind: 'confirm', list: [], warning: null, tick: null, option: null, ...question });
 }
 
 export const closeAsk = () => update({ ask: null });
@@ -176,10 +179,7 @@ export async function switchTo(name: string): Promise<void> {
     const branch = snapshot?.branches.find(
       (entry) => entry.name === name || entry.name === name.replace(/^[^/]+\//, ''),
     );
-    if (branch?.worktree) {
-      const path = branch.worktree;
-      confirmOpenWorktree(tab, path);
-    }
+    if (branch?.worktree) confirmOpenWorktree(tab, branch.worktree);
   }
 }
 
@@ -187,11 +187,7 @@ function confirmOpenWorktree(tab: number, path: string): void {
   confirm({
     title: 'Checked out in another worktree',
     body: `It's checked out in ${path}. Open that worktree as a tab?`,
-    list: [],
-    warning: null,
     go: 'Open as tab',
-    tick: null,
-    option: null,
     safe: true,
     run: async () => {
       await call('repo:openWorktree', tab, path);
@@ -240,8 +236,6 @@ function confirmForcePush(tab: number, name: string, lost: string[]): void {
     list: lost,
     warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')} you don't have:` : null,
     go: 'Force push',
-    tick: null,
-    option: null,
     run: async () => {
       await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true));
     },
@@ -304,20 +298,18 @@ export async function askRemoveWorktree(path: string): Promise<void> {
   const preview = await call('repo:worktreePreview', tab, path);
   if (!preview) return;
   const dirty = preview.dirty.length > 0;
+  const name = path.split('/').at(-1);
   confirm({
-    title: `Remove worktree ${path.split('/').at(-1)}?`,
+    title: `Remove worktree ${name}?`,
     body: `Deletes the folder ${path}.${preview.branch ? ` Its branch ${preview.branch} stays.` : ''}`,
     list: preview.dirty,
     warning: dirty
       ? `${plural(preview.dirty.length, 'file has', 'files have')} changes that were never committed and can't be undone:`
       : null,
-    go: `Remove ${path.split('/').at(-1)}`,
+    go: `Remove ${name}`,
     tick: dirty ? 'Remove anyway, losing those changes (--force)' : null,
-    option: null,
     run: async () => {
-      const result = await write(tab, `Removing ${path.split('/').at(-1)}…`, () =>
-        call('repo:removeWorktree', tab, path, dirty),
-      );
+      const result = await write(tab, `Removing ${name}…`, () => call('repo:removeWorktree', tab, path, dirty));
       if (result.ok) select(null);
     },
   });
@@ -330,11 +322,7 @@ export function askDropStash(sha: string): void {
   confirm({
     title: `Drop stash "${stash.message}"?`,
     body: "Undo restores it for 30 s (git keeps the commit until it's collected).",
-    list: [],
-    warning: null,
     go: 'Drop stash',
-    tick: null,
-    option: null,
     run: async () => {
       const result = await write(tab, 'Dropping the stash…', () => call('repo:dropStash', tab, sha));
       if (result.ok) select(null);
@@ -350,10 +338,7 @@ export function askClearStashes(): void {
     title: `Drop ${stashes.length === 1 ? 'the stash' : `all ${stashes.length} stashes`}?`,
     body: 'Undo restores them for 30 s.',
     list: stashes.map((stash) => stash.message),
-    warning: null,
     go: stashes.length === 1 ? 'Drop stash' : `Drop ${stashes.length} stashes`,
-    tick: null,
-    option: null,
     run: async () => {
       await write(tab, 'Dropping the stashes…', () => call('repo:clearStashes', tab));
     },

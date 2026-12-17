@@ -2,6 +2,7 @@
 // commits, the commits they'd lose). Never the current branch, a protected one, or the main worktree;
 // anything that could lose work is listed unticked, with what would be lost.
 
+import { plural } from '../shared/plural.ts';
 import type { BranchCandidate, CleanupPreview, RepoSnapshot, Worktree, WorktreeCandidate } from '../shared/types.ts';
 
 const dirtyWorktree = (snapshot: RepoSnapshot, path: string | null) =>
@@ -67,7 +68,7 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
         path: worktree.path,
         branch: worktree.branch,
         ticked: false,
-        reason: `merged · ${worktree.dirty} changed file${worktree.dirty === 1 ? '' : 's'} would be lost`,
+        reason: `merged · ${plural(worktree.dirty, 'changed file')} would be lost`,
         prunable: false,
       });
       continue;
