@@ -60,6 +60,7 @@ bun run app        # run from the checkout
 bun run test       # typechecks, formatting, tests
 bun run app:smoke  # scripted tour of the real app; pictures in dist/smoke
 bun run app:zip    # pack and zip, as a release attaches it
+bun run release patch  # release from main (or minor, major)
 ```
 
 AGPL-3.0.

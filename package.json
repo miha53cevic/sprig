@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.app.json",
     "format": "prettier --write src test scripts forge.config.ts",
     "format:check": "prettier --check src test scripts forge.config.ts",
-    "test": "bun run typecheck && bun run format:check && bun test test/"
+    "test": "bun run typecheck && bun run format:check && bun test test/",
+    "release": "bun scripts/release.ts"
   },
   "dependencies": {
     "@pierre/diffs": "^1.7.3",

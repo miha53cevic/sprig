@@ -3,7 +3,7 @@
 
 export const REPOSITORY = 'miha53cevic/sprig';
 export const SOURCE_URL = `https://github.com/${REPOSITORY}`;
-/** The macOS app, zipped, as .github/workflows/macos-app.yml attaches it to each release */
+/** The macOS app, zipped, as scripts/release.ts attaches it to each release */
 export const APP_ASSET = 'Sprig-darwin-arm64.zip';
 
 /** A release's page on GitHub; null for anything but x.y.z, so no other address is ever built. */
@@ -13,7 +13,7 @@ export function releaseUrl(version: string): string | null {
 
 const MAX_NOTES = 20_000;
 
-/** Release notes as release-please writes them, without the version heading and the commit links. */
+/** A release's notes (commit subjects; release-please's for older ones), without the version heading and commit links. */
 export function cleanNotes(markdown: string): string {
   return markdown
     .slice(0, MAX_NOTES)
