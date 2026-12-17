@@ -1,0 +1,195 @@
+// A scripted run of the real app, for `bun run app:smoke` (scripts/smoke.ts): it opens a fixture
+// repository and visits each screen (Start, the graph, every detail panel, the bar's questions and
+// results, the cleanup dialog, Settings, a light theme, the paused rebase), saving a picture of each,
+// and what went wrong in the page.
+
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app } from 'electron';
+import type { AppWindow } from './window.ts';
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
+  const out = process.env.SPRIG_SMOKE_OUT ?? join(app.getPath('temp'), 'sprig-smoke');
+  mkdirSync(out, { recursive: true });
+  const contents = window.win.webContents;
+  const report: { ok: boolean; steps: string[]; errors: string[]; error?: string } = {
+    ok: false,
+    steps: [],
+    errors: [],
+  };
+  contents.on('console-message', (event) => {
+    if (event.level === 'error') report.errors.push(event.message);
+  });
+  const js = <T>(code: string) => contents.executeJavaScript(code, true) as Promise<T>;
+  const until = async (what: string, code: string, timeout = 20_000) => {
+    const deadline = Date.now() + timeout;
+    while (!(await js<boolean>(code))) {
+      if (Date.now() > deadline) throw new Error('timed out waiting for ' + what);
+      await pause(100);
+    }
+  };
+  const click = (selector: string) =>
+    js(
+      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('no ' + ${JSON.stringify(selector)}); el.click(); })()`,
+    );
+  const shot = async (name: string) => {
+    await pause(500);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        writeFileSync(join(out, name + '.png'), (await contents.capturePage()).toPNG());
+        break;
+      } catch (error) {
+        if (attempt === 5) throw error;
+        await pause(300);
+      }
+    }
+    report.steps.push(name);
+  };
+  // the dialog's close event comes a task later, and closes whatever dialog is open by then
+  const escape = async () => {
+    await js(`document.querySelector('dialog[open]')?.close()`);
+    await pause(300);
+  };
+  const cancel = async () => {
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+    await until(
+      'the bar to close its question',
+      `!document.querySelector('[data-part="bar"] input, [data-part="bar-cancel"]')`,
+    );
+  };
+
+  try {
+    await until('the page', `!!document.querySelector('[data-part="tabs"]')`);
+    await shot('01-start');
+
+    await window.core.openRepository(repo);
+    await until('the graph', `document.querySelectorAll('.grow-row').length > 5`);
+    await shot('02-graph');
+
+    await click('.grow-row.wip');
+    await until('the uncommitted files', `!!document.querySelector('.detail .file')`);
+    await click('.detail .section:nth-child(2) .file');
+    await until('a diff', `!!document.querySelector('.detail diffs-container, .detail .diff-wrap')`);
+    await pause(800);
+    await shot('03-uncommitted');
+
+    await click('.grow-row:not(.wip):nth-child(3)');
+    await until('a commit', `!!document.querySelector('.detail .dhead')`);
+    await shot('04-commit');
+
+    await click('[data-branch="feat/graph"]');
+    await until('a branch', `document.querySelector('.detail .title')?.textContent === 'feat/graph'`);
+    await until('its commits', `!!document.querySelector('.detail .commit-row')`);
+    await shot('05-branch');
+
+    await js(
+      `[...document.querySelectorAll('.side .row')].find((row) => row.textContent.includes('repo-agent')).click()`,
+    );
+    await until('a worktree', `document.querySelector('.detail .title')?.textContent === 'repo-agent'`);
+    await pause(600);
+    await shot('06-worktree');
+
+    await js(
+      `[...document.querySelectorAll('.side .row')].find((row) => row.textContent.includes('bigger window')).click()`,
+    );
+    await until('a stash', `!!document.querySelector('.detail .file')`);
+    await shot('07-stash');
+
+    // drag feat/avatars onto main: the drop's choice, in the bar
+    await js(`(() => {
+      const data = new DataTransfer();
+      data.setData('application/x-sprig-branch', 'feat/avatars');
+      document.querySelector('[data-branch="main"]').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }));
+    })()`);
+    await until('the drop', `!!document.querySelector('[data-part="drop"]')`);
+    await shot('08-drop');
+    await cancel();
+
+    // delete a gone branch: the confirm
+    await js(
+      `document.querySelector('[data-branch="fix/old-idea"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 200 }))`,
+    );
+    await until('the menu', `!!document.querySelector('.ctx')`);
+    await shot('09-menu');
+    await js(`[...document.querySelectorAll('.ctx button')].find((b) => b.textContent.includes('Delete')).click()`);
+    await until('the confirm', `!!document.querySelector('[data-part="bar-go"]')`);
+    await shot('10-confirm-delete');
+    // delete it for real: the result with its Undo, then Undo brings it back
+    // a gone branch's commits may be on no other branch: the required tick first
+    await js(
+      `document.querySelectorAll('[data-part="bar"] .tick input').forEach((tick) => tick.checked || tick.click())`,
+    );
+    await click('[data-part="bar-go"]');
+    await until('the result', `!!document.querySelector('[data-part="bar-undo"]')`);
+    await shot('10b-deleted-undo');
+    await click('[data-part="bar-undo"]');
+    await until('the branch back', `!!document.querySelector('[data-branch="fix/old-idea"]')`);
+
+    await click('[data-part="branch-cleanup-mark"]');
+    await until('the cleanup', `!!document.querySelector('dialog[data-part="branch-cleanup"][open] .cand')`);
+    await shot('11-branch-cleanup');
+    await escape();
+
+    // New branch from the toolbar: the switch inside the field
+    await js(
+      `[...document.querySelectorAll('[data-part="toolbar"] button')].find((b) => b.textContent.includes('Branch')).click()`,
+    );
+    await until('new branch', `!!document.querySelector('[data-part="new-branch"]')`);
+    await js(`(() => {
+      const input = document.querySelector('[data-part="new-branch"] input:not([type])');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'feat/');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await shot('11b-new-branch');
+    await cancel();
+
+    await click('#theme-btn');
+    await until('the theme menu', `!!document.querySelector('[popover]:popover-open')`);
+    await shot('12-theme-menu');
+    await js(`document.querySelector('[popover]:popover-open')?.hidePopover()`);
+    await pause(200);
+
+    window.core.command('settings');
+    await until('settings', `!!document.querySelector('[data-part="settings"]')`);
+    await shot('13-settings-repo');
+    await js(`[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'General').click()`);
+    await shot('14-settings-general');
+    await js(
+      `[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'Integrations').click()`,
+    );
+    await shot('15-settings-integrations');
+    await js(`[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'Updates').click()`);
+    await shot('15b-settings-updates');
+    window.core.command('settings');
+    await until('the graph again', `!!document.querySelector('.graph')`);
+    // the theme is the toolbar's swatch
+    await click('#theme-btn');
+    await until('the theme menu', `!!document.querySelector('[popover]:popover-open')`);
+    await js(`[...document.querySelectorAll('[id^="theme-"]')].find((b) => b.id.includes('light')).click()`);
+    await pause(600);
+    await shot('16-light');
+
+    // a rebase that stops on a conflict: the banner
+    execFileSync('git', ['stash', 'push', '--quiet', '--include-untracked', '-m', 'before the rebase'], { cwd: repo });
+    execFileSync('git', ['checkout', '--quiet', 'fix/readme'], { cwd: repo });
+    try {
+      execFileSync('git', ['-c', 'core.editor=true', 'rebase', 'main'], { cwd: repo, stdio: 'ignore' });
+    } catch {
+      // the conflict is the point
+    }
+    await until('the banner', `!!document.querySelector('[data-part="banner"]')`);
+    await shot('17-conflict');
+    report.ok = report.errors.length === 0;
+  } catch (error) {
+    report.error = (error as Error).stack ?? String(error);
+    (report as Record<string, unknown>).detail = await js<string>(
+      `document.querySelector('.detail')?.innerHTML.slice(0, 4000) ?? ''`,
+    ).catch(() => '');
+    await shot('99-failed').catch(() => {});
+  }
+  writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  window.win.close();
+}

@@ -1,0 +1,20 @@
+{
+  // The main process, the git layer, the scripts and the tests (Bun's and Node's types).
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "types": ["bun"]
+  },
+  "include": ["src/git/**/*", "src/repo/**/*", "src/gh/**/*", "src/main/**/*", "src/shared/**/*", "test/**/*.ts", "scripts/**/*.ts", "forge.config.ts"],
+  "exclude": ["test/page.test.ts"]
+}

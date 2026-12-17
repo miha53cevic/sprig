@@ -1,0 +1,174 @@
+// The pure parts: lane layout, the cleanups' candidates, settings, gh's parsers, the IPC parsers.
+
+import { expect, test } from 'bun:test';
+import { parseGithubRemote, parsePrs } from '../src/gh/gh.ts';
+import { layoutLanes } from '../src/git/lanes.ts';
+import { branchCandidates, worktreeCandidates } from '../src/repo/cleanup.ts';
+import { PARSERS } from '../src/shared/contract.ts';
+import {
+  DEFAULT_REPO_SETTINGS,
+  DEFAULT_SETTINGS,
+  patchAppSettings,
+  patchRepoSettings,
+  readAppSettings,
+} from '../src/shared/settings.ts';
+import type { Branch, Commit, RepoSnapshot, Worktree } from '../src/shared/types.ts';
+
+const commit = (sha: string, ...parents: string[]): Commit => ({
+  sha,
+  parents,
+  author: 'A',
+  email: 'a@x',
+  date: 0,
+  subject: sha,
+});
+
+test('lanes: a line keeps its column, a merge joins, a freed column is reused', () => {
+  // m (merge of a, b) · b · a · base
+  const rows = layoutLanes([commit('m', 'a', 'b'), commit('b', 'base'), commit('a', 'base'), commit('base')]);
+  expect(rows.map((row) => row.lane)).toEqual([0, 1, 0, 0]);
+  expect(rows[0]!.bottom).toContainEqual([0, 1]);
+  // b's line runs down beside a's, and bends into it at base
+  expect(rows[2]!.bottom).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
+  expect(rows[3]!.top).toContainEqual([1, 0]);
+  expect(rows[3]!.width).toBe(2);
+  // a later branch takes the freed column
+  const more = layoutLanes([commit('x', 'y'), commit('z', 'y'), commit('y')]);
+  expect(more.map((row) => row.lane)).toEqual([0, 1, 0]);
+});
+
+const branch = (name: string, extra: Partial<Branch> = {}): Branch => ({
+  name,
+  remote: false,
+  sha: 's',
+  date: 0,
+  subject: '',
+  head: false,
+  worktree: null,
+  upstream: null,
+  upstreamGone: false,
+  ahead: 0,
+  behind: 0,
+  base: 'main',
+  aheadBase: 0,
+  behindBase: 0,
+  state: 'open',
+  stackedInto: null,
+  pr: null,
+  protected: false,
+  ...extra,
+});
+const tree = (path: string, extra: Partial<Worktree> = {}): Worktree => ({
+  path,
+  main: false,
+  current: false,
+  branch: null,
+  sha: 's',
+  subject: '',
+  date: 0,
+  dirty: 0,
+  merged: false,
+  prunable: false,
+  locked: false,
+  ...extra,
+});
+const snapshot = (branches: Branch[], worktrees: Worktree[]) =>
+  ({ root: '/r', mergedInto: ['main'], branches, worktrees }) as unknown as RepoSnapshot;
+
+test('branch cleanup: merged ticked, gone offered unticked with its lost commits, open and protected never', () => {
+  const { branches, skipped } = branchCandidates(
+    snapshot(
+      [
+        branch('main', { head: true, protected: true }),
+        branch('done', { state: 'merged', upstream: 'origin/done', upstreamGone: true }),
+        branch('idea', { state: 'gone', upstream: 'origin/idea', upstreamGone: true }),
+        branch('wip'),
+        branch('release', { state: 'merged', protected: true }),
+        branch('busy', { state: 'merged', worktree: '/r-busy' }),
+      ],
+      [tree('/r', { main: true }), tree('/r-busy', { dirty: 2, branch: 'busy' })],
+    ),
+    (name) => (name === 'idea' ? ['abc wip'] : []),
+  );
+  expect(branches.map((c) => [c.name, c.ticked, c.lost.length])).toEqual([
+    ['done', true, 0],
+    ['idea', false, 1],
+  ]);
+  expect(skipped[0]).toContain('busy');
+});
+
+test('worktree cleanup: merged clean worktrees and gone folders, never the main or current one', () => {
+  const { worktrees } = worktreeCandidates(
+    snapshot(
+      [],
+      [
+        tree('/r', { main: true, merged: true }),
+        tree('/r-a', { merged: true, branch: 'a' }),
+        tree('/r-b', { prunable: true, dirty: null }),
+        tree('/r-c', { branch: 'c' }),
+      ],
+    ),
+  );
+  expect(worktrees.map((w) => w.path).sort()).toEqual(['/r-a', '/r-b']);
+});
+
+test('settings: unknown or wrong values fall back, patches take only what they can', () => {
+  expect(readAppSettings({ theme: 'nope', fetchMinutes: 7, editor: 'vim' })).toEqual({
+    ...DEFAULT_SETTINGS,
+    theme: DEFAULT_SETTINGS.theme,
+  });
+  expect(patchAppSettings(DEFAULT_SETTINGS, 'fetchMinutes', 15)?.fetchMinutes).toBe(15);
+  expect(patchAppSettings(DEFAULT_SETTINGS, 'fetchMinutes', 3)).toBeNull();
+  expect(patchAppSettings(DEFAULT_SETTINGS, 'nope', 1)).toBeNull();
+  expect(patchRepoSettings(DEFAULT_REPO_SETTINGS, 'mergedInto', ['develop'])?.mergedInto).toEqual(['develop']);
+  expect(patchRepoSettings(DEFAULT_REPO_SETTINGS, 'compareWith', 42)).toBeNull();
+});
+
+test('gh: remotes and PR lists', () => {
+  for (const url of ['git@github.com:me/sprig.git', 'https://github.com/me/sprig', 'ssh://git@github.com/me/sprig.git'])
+    expect(parseGithubRemote(url)).toEqual({ owner: 'me', repo: 'sprig' });
+  expect(parseGithubRemote('git@gitlab.com:me/sprig.git')).toBeNull();
+  const prs = parsePrs([
+    {
+      number: 3,
+      headRefName: 'feat',
+      baseRefName: 'main',
+      state: 'CLOSED',
+      isDraft: false,
+      url: 'https://github.com/me/sprig/pull/3',
+    },
+    {
+      number: 5,
+      headRefName: 'feat',
+      baseRefName: 'main',
+      state: 'OPEN',
+      isDraft: true,
+      url: 'https://github.com/me/sprig/pull/5',
+    },
+    {
+      number: 9,
+      headRefName: 'old',
+      baseRefName: 'feat',
+      state: 'MERGED',
+      isDraft: false,
+      url: 'https://github.com/me/sprig/pull/9',
+    },
+    { bogus: true },
+  ]);
+  expect(prs.get('feat')).toMatchObject({ number: 5, state: 'draft' });
+  expect(prs.get('old')).toMatchObject({ number: 9, state: 'merged', base: 'feat' });
+  expect(prs.size).toBe(2);
+});
+
+test('IPC parsers refuse what the contract does not allow', () => {
+  expect(PARSERS['app:selectTab']([1])).toEqual([1]);
+  expect(PARSERS['app:selectTab'](['1'])).toBeNull();
+  expect(PARSERS['repo:switch']([1, 'feat/x'])).toEqual([1, 'feat/x']);
+  expect(PARSERS['repo:switch']([1, 42])).toBeNull();
+  expect(PARSERS['repo:diff']([1, { kind: 'nope', path: 'a' }, false])).toBeNull();
+  expect(PARSERS['repo:diff']([1, { kind: 'commit', sha: 'a'.repeat(40), path: 'a.ts' }, false])).not.toBeNull();
+  expect(PARSERS['repo:drop']([1, 'a', 'b', 'squash'])).toBeNull();
+});

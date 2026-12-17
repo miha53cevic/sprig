@@ -1,0 +1,374 @@
+// What the page does: listens to the main process, loads the graph when refs move, and turns the
+// reader's clicks into calls. Every write shows in the bar while it runs and ends there as a result
+// (with Undo when the session offers one); every destructive one asks first, in the bar's confirm.
+
+import type { DropKind, WriteResult } from '../shared/contract.ts';
+import type { RepoSnapshot } from '../shared/types.ts';
+import { call, on } from './bridge.ts';
+import { plural } from './format.ts';
+import { getState, update, type Ask, type ConfirmAsk, type Selection } from './store.ts';
+
+const GRAPH_PAGE = 1500;
+/** How long a result without Undo stays before the bar goes back to its idle line */
+const NOTE_MS = 6000;
+/** A result with Undo stays while the session still offers it (session.ts: UNDO_MS) */
+const UNDO_NOTE_MS = 30_000;
+let nextId = 1;
+
+export function init(): void {
+  on('app:state', (app) => {
+    // a question belongs to the tab it was asked in
+    update((state) => ({
+      app,
+      panes: state.app ? state.panes : app.panes,
+      ask: state.app && state.app.active !== app.active ? null : state.ask,
+    }));
+  });
+  on('repo:changed', ({ tab, snapshot }) => {
+    update((state) => ({ snapshots: { ...state.snapshots, [tab]: snapshot } }));
+    void maybeLoadGraph(tab, snapshot);
+  });
+  on('app:toast', ({ message, error }) => toast(message, error));
+  on('app:command', (command) => {
+    if (command === 'settings') update((state) => ({ settingsOpen: !state.settingsOpen }));
+    if (command === 'toggle-detail') toggleDetail();
+    if (command === 'filter') document.getElementById('branch-filter')?.focus();
+    if (command === 'fetch') void fetchNow();
+  });
+  void call('app:state').then(async (app) => {
+    update({ app, panes: app.panes });
+    for (const tab of app.tabs) {
+      const snapshot = await call('repo:snapshot', tab.id).catch(() => null);
+      if (snapshot) {
+        update((state) => ({ snapshots: { ...state.snapshots, [tab.id]: snapshot } }));
+        void maybeLoadGraph(tab.id, snapshot);
+      }
+    }
+  });
+}
+
+/** What the graph depends on: every ref's sha and HEAD. */
+const graphKey = (snapshot: RepoSnapshot) =>
+  [
+    snapshot.headSha,
+    ...snapshot.branches.map((b) => b.name + b.sha),
+    ...snapshot.remotes.map((r) => r.name + r.sha),
+  ].join(',');
+
+async function maybeLoadGraph(tab: number, snapshot: RepoSnapshot): Promise<void> {
+  const key = graphKey(snapshot);
+  const known = getState().graphs[tab];
+  if (known?.key === key) return;
+  await loadGraph(tab, known?.limit ?? GRAPH_PAGE, key);
+}
+
+export async function loadGraph(tab: number, limit: number, key?: string): Promise<void> {
+  const { rows, more } = await call('repo:graph', tab, limit);
+  const snapshot = getState().snapshots[tab];
+  update((state) => ({
+    graphs: { ...state.graphs, [tab]: { rows, more, limit, key: key ?? (snapshot ? graphKey(snapshot) : '') } },
+  }));
+}
+
+export function loadMore(tab: number): void {
+  const graph = getState().graphs[tab];
+  if (graph?.more) void loadGraph(tab, graph.limit + GRAPH_PAGE);
+}
+
+// ---- selection and panes ----
+
+export function select(selection: Selection | null): void {
+  const tab = getState().app?.active;
+  if (tab === undefined) return;
+  update((state) => ({
+    selection: { ...state.selection, [tab]: selection },
+    panes: selection && !state.panes.detailOpen ? { ...state.panes, detailOpen: true } : state.panes,
+  }));
+}
+
+let panesTimer: ReturnType<typeof setTimeout> | undefined;
+export function setPanes(next: Partial<ReturnType<typeof getState>['panes']>): void {
+  update((state) => ({ panes: { ...state.panes, ...next } }));
+  clearTimeout(panesTimer);
+  panesTimer = setTimeout(() => void call('app:setPanes', getState().panes), 400);
+}
+
+export function toggleDetail(): void {
+  setPanes({ detailOpen: !getState().panes.detailOpen });
+}
+
+// ---- the bar: results, writes on their way, questions ----
+
+/** A result in the bar, replacing the last one. Errors stay until dismissed or replaced. */
+export function toast(message: string, error = false, undo: { tab: number; id: number } | null = null): void {
+  const id = nextId++;
+  update({ note: { id, message, error, undo } });
+  if (!error) setTimeout(() => dismiss(id), undo ? UNDO_NOTE_MS : NOTE_MS);
+}
+
+export function dismiss(id: number): void {
+  update((state) => (state.note?.id === id ? { note: null } : {}));
+}
+
+/** Shows "label" in the bar while `run` is on its way. */
+async function working<T>(label: string, run: () => Promise<T>): Promise<T> {
+  const id = nextId++;
+  update((state) => ({ working: [...state.working, { id, label }] }));
+  try {
+    return await run();
+  } finally {
+    update((state) => ({ working: state.working.filter((entry) => entry.id !== id) }));
+  }
+}
+
+const front = () => getState().app?.active ?? -1;
+
+/** A write's answer in the bar. Returns it for callers that react to a failure's code. */
+export function report(tab: number, result: WriteResult): WriteResult {
+  if (result.ok) toast(result.message, false, result.undo !== null ? { tab, id: result.undo } : null);
+  else toast(result.error, true);
+  return result;
+}
+
+/** Runs a write with its label in the bar, then reports its answer. */
+export async function write(tab: number, label: string, run: () => Promise<WriteResult>): Promise<WriteResult> {
+  return report(tab, await working(label, run));
+}
+
+export async function undo(tab: number, id: number): Promise<void> {
+  update({ note: null });
+  await write(tab, 'Undoing…', () => call('repo:undo', tab, id));
+}
+
+/** ⌘Z: the last result's Undo, while it's offered */
+export function undoLast(): boolean {
+  const undoable = getState().note?.undo;
+  if (!undoable) return false;
+  void undo(undoable.tab, undoable.id);
+  return true;
+}
+
+export async function fetchNow(): Promise<void> {
+  const tab = front();
+  if (tab < 0 || !getState().snapshots[tab]) return;
+  const result = await call('repo:fetch', tab);
+  if (!result.ok) toast(result.error, true);
+}
+
+export function ask(question: Ask): void {
+  update({ ask: question, menu: null });
+}
+
+export function confirm(question: Omit<ConfirmAsk, 'kind'>): void {
+  ask({ kind: 'confirm', ...question });
+}
+
+export const closeAsk = () => update({ ask: null });
+export const closeDialog = () => update({ dialog: null });
+
+// ---- branches ----
+
+export async function switchTo(name: string): Promise<void> {
+  const tab = front();
+  const result = await write(tab, `Switching to ${name}…`, () => call('repo:switch', tab, name));
+  if (!result.ok && result.code === 'elsewhere') {
+    const snapshot = getState().snapshots[tab];
+    const branch = snapshot?.branches.find(
+      (entry) => entry.name === name || entry.name === name.replace(/^[^/]+\//, ''),
+    );
+    if (branch?.worktree) {
+      const path = branch.worktree;
+      confirmOpenWorktree(tab, path);
+    }
+  }
+}
+
+function confirmOpenWorktree(tab: number, path: string): void {
+  confirm({
+    title: 'Checked out in another worktree',
+    body: `It's checked out in ${path}. Open that worktree as a tab?`,
+    list: [],
+    warning: null,
+    go: 'Open as tab',
+    tick: null,
+    option: null,
+    safe: true,
+    run: async () => {
+      await call('repo:openWorktree', tab, path);
+    },
+  });
+}
+
+export async function pull(name: string): Promise<void> {
+  const tab = front();
+  const result = await write(tab, `Pulling ${name}…`, () => call('repo:pull', tab, name, 'ff'));
+  if (!result.ok && result.code === 'diverged') {
+    const snapshot = getState().snapshots[tab];
+    const branch = snapshot?.branches.find((entry) => entry.name === name);
+    // the question says it all: no error above it
+    if (branch?.head || branch?.worktree) {
+      update({ note: null });
+      ask({ kind: 'diverged', name });
+    }
+  }
+}
+
+export async function pullWith(name: string, mode: 'rebase' | 'merge'): Promise<void> {
+  const tab = front();
+  closeAsk();
+  await write(tab, `${mode === 'rebase' ? 'Rebasing' : 'Merging'} ${name} with origin…`, () =>
+    call('repo:pull', tab, name, mode),
+  );
+}
+
+export async function push(name: string): Promise<void> {
+  const tab = front();
+  const preview = await call('repo:pushPreview', tab, name);
+  if (!preview) return;
+  if (preview.force) return confirmForcePush(tab, name, preview.lost);
+  const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false));
+  if (!result.ok && result.code === 'force') {
+    const again = await call('repo:pushPreview', tab, name);
+    confirmForcePush(tab, name, again?.lost ?? []);
+  }
+}
+
+function confirmForcePush(tab: number, name: string, lost: string[]): void {
+  confirm({
+    title: `Force push ${name}?`,
+    body: `${name} and origin/${name} have each moved (after a rebase, that's expected). A force push replaces origin's copy with yours, unless someone pushed since sprig last looked (--force-with-lease).`,
+    list: lost,
+    warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')} you don't have:` : null,
+    go: 'Force push',
+    tick: null,
+    option: null,
+    run: async () => {
+      await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true));
+    },
+  });
+}
+
+export async function askDelete(name: string): Promise<void> {
+  const tab = front();
+  const preview = await call('repo:deletePreview', tab, name);
+  if (!preview) return;
+  const safe = !preview.lost.length;
+  confirm({
+    title: `Delete branch ${name}?`,
+    body: safe
+      ? `Every commit on it is on another branch${preview.pr ? ` (PR #${preview.pr})` : ''}, so nothing is lost. Undo brings it back for 30 s.${preview.worktree ? ` Its worktree ${preview.worktree} goes too.` : ''}`
+      : `Undo brings it back for 30 s.${preview.worktree ? ` Its worktree ${preview.worktree} goes too.` : ''}`,
+    list: preview.lost,
+    warning: safe ? null : `${plural(preview.lost.length, 'commit')} on no other branch would be lost:`,
+    go: `Delete ${name}`,
+    tick: safe ? null : 'Delete anyway, losing those commits (-D)',
+    option: preview.onOrigin ? `Also delete origin/${name}` : null,
+    run: async (alsoRemote) => {
+      await write(tab, `Deleting ${name}…`, () => call('repo:delete', tab, name, !safe, alsoRemote));
+    },
+  });
+}
+
+export async function openBranchMenu(x: number, y: number, name: string, remote: boolean): Promise<void> {
+  update({ menu: { x, y, target: remote ? { kind: 'remote', name } : { kind: 'branch', name } } });
+  // the counts may be stale: fetch just this branch (the session skips it when it's fresh)
+  if (!remote) void call('repo:fetchBranch', front(), name);
+}
+
+// ---- drag and drop ----
+
+export async function dropOn(a: string, b: string): Promise<void> {
+  const tab = front();
+  if (a === b) return;
+  const preview = await call('repo:dropPreview', tab, a, b);
+  if (!preview) return;
+  ask({ kind: 'drop', preview });
+}
+
+const DROP_LABELS: Record<DropKind, (a: string, b: string) => string> = {
+  rebase: (a, b) => `Rebasing ${a} onto ${b}…`,
+  merge: (a, b) => `Merging ${a} into ${b}…`,
+  ff: (a, b) => `Fast-forwarding ${b} to ${a}…`,
+};
+
+export async function runDrop(a: string, b: string, kind: DropKind): Promise<void> {
+  const tab = front();
+  closeAsk();
+  await write(tab, DROP_LABELS[kind](a, b), () => call('repo:drop', tab, a, b, kind));
+}
+
+// ---- worktrees and stashes ----
+
+export async function askRemoveWorktree(path: string): Promise<void> {
+  const tab = front();
+  const preview = await call('repo:worktreePreview', tab, path);
+  if (!preview) return;
+  const dirty = preview.dirty.length > 0;
+  confirm({
+    title: `Remove worktree ${path.split('/').at(-1)}?`,
+    body: `Deletes the folder ${path}.${preview.branch ? ` Its branch ${preview.branch} stays.` : ''}`,
+    list: preview.dirty,
+    warning: dirty
+      ? `${plural(preview.dirty.length, 'file has', 'files have')} changes that were never committed and can't be undone:`
+      : null,
+    go: `Remove ${path.split('/').at(-1)}`,
+    tick: dirty ? 'Remove anyway, losing those changes (--force)' : null,
+    option: null,
+    run: async () => {
+      const result = await write(tab, `Removing ${path.split('/').at(-1)}…`, () =>
+        call('repo:removeWorktree', tab, path, dirty),
+      );
+      if (result.ok) select(null);
+    },
+  });
+}
+
+export function askDropStash(sha: string): void {
+  const tab = front();
+  const stash = getState().snapshots[tab]?.stashes.find((entry) => entry.sha === sha);
+  if (!stash) return;
+  confirm({
+    title: `Drop stash "${stash.message}"?`,
+    body: "Undo restores it for 30 s (git keeps the commit until it's collected).",
+    list: [],
+    warning: null,
+    go: 'Drop stash',
+    tick: null,
+    option: null,
+    run: async () => {
+      const result = await write(tab, 'Dropping the stash…', () => call('repo:dropStash', tab, sha));
+      if (result.ok) select(null);
+    },
+  });
+}
+
+export function askClearStashes(): void {
+  const tab = front();
+  const stashes = getState().snapshots[tab]?.stashes ?? [];
+  if (!stashes.length) return;
+  confirm({
+    title: `Drop ${stashes.length === 1 ? 'the stash' : `all ${stashes.length} stashes`}?`,
+    body: 'Undo restores them for 30 s.',
+    list: stashes.map((stash) => stash.message),
+    warning: null,
+    go: stashes.length === 1 ? 'Drop stash' : `Drop ${stashes.length} stashes`,
+    tick: null,
+    option: null,
+    run: async () => {
+      await write(tab, 'Dropping the stashes…', () => call('repo:clearStashes', tab));
+    },
+  });
+}
+
+export async function openInEditor(folder: string | null, path: string | null): Promise<void> {
+  const tab = front();
+  const result = await call('repo:openInEditor', tab, folder, path);
+  if (!result.ok) toast(result.error, true);
+}
+
+const OPERATION_LABELS = { continue: 'Continuing…', skip: 'Skipping this commit…', abort: 'Aborting…' };
+
+export async function operation(action: 'continue' | 'skip' | 'abort'): Promise<void> {
+  const tab = front();
+  await write(tab, OPERATION_LABELS[action], () => call('repo:operation', tab, action));
+}

@@ -1,0 +1,186 @@
+/*
+ * The design tokens. Three tiers:
+ *   1. inputs — the code theme's colors (main.tsx sets them from the payload) and the scales
+ *   2. semantic — what components use: surfaces, text, lines, accent, diff and signal colors,
+ *      mixed from the inputs so the chrome matches any Shiki theme
+ *   3. component — the few a part needs (--row-h, --pill-*), defined next to that part
+ * Where the theme sets a VS Code workbench color for a tier-2 token, that token reads it (`--<token>-src`,
+ * render/themeColors.ts) as VS Code would paint it, and its mix is the fallback.
+ * Components use tier 2 and the scales, never raw colors, and never a size, space, radius, shadow
+ * or layer of their own: test/tokens.test.ts holds them to it.
+ */
+
+:root {
+  /* ---- inputs: the code theme (andromeda-italic's until main.tsx sets the real ones) ---- */
+  --code-bg: #23262e;
+  --code-fg: #d5ced9;
+  --theme-accent: #ffe66d;
+
+  /* ---- scales ---- */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Iowan Old Style', Charter, 'Source Serif 4', Georgia, serif;
+  --font-mono: ui-monospace, 'Cascadia Code', SFMono-Regular, Menlo, monospace;
+  /* the code's own: the reader's font list (Settings → General) before --font-mono */
+  --font-code: var(--font-mono);
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  /* what is read at length or typed into: prose, a large field */
+  --text-base: 14px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-2xl: 27px;
+  /* the Start screen's name, and nothing else */
+  --text-3xl: 44px;
+  /* the code itself, until the reader picks another size (the viewer's Settings) */
+  --text-code: 12px;
+
+  /* the window's size. CSS zoom on <html> (the UI size, ui/zoom.ts) zooms vw and vh too, so a
+     stylesheet sizes by the window with these instead: they are the window at any zoom */
+  --ui-zoom: 1;
+  --screen-w: calc(100vw / var(--ui-zoom));
+  --screen-h: calc(100vh / var(--ui-zoom));
+
+  /* a 4px grid: padding, margins and gaps are 0 or one of these */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  /* marks in the code, the viewed box */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+
+  /* a control's height: xs a chip, sm a small button or field, the default, lg a field a dialog is about */
+  --control-h-xs: 22px;
+  --control-h-sm: 26px;
+  --control-h: 30px;
+  --control-h-lg: 36px;
+
+  --motion: 120ms ease-out;
+  --motion-slow: 300ms ease-out;
+  /* what appears or opens (a menu, a dialog, a message), what leaves (quicker), and what moves
+     from one place to another (a panel, the segmented control's highlight). ui/motion.ts has the
+     same numbers for what script animates. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-enter: 180ms var(--ease-out);
+  --motion-exit: 110ms var(--ease-in);
+  --motion-move: 220ms var(--ease-out);
+  /* how long the pointer rests on a button before its tooltip shows */
+  --tip-delay: 350ms;
+
+  /* how much of a color a tinted background takes: a badge or a note, and a stronger one */
+  --tint: 12%;
+  --tint-strong: 22%;
+  /* how much of a color a tinted border takes: a tone's edge, and a hovered or pressed one */
+  --tint-line: 45%;
+  --tint-line-strong: 70%;
+
+  /* the letter-spacing of a label in capitals (.eyebrow in base.css) */
+  --tracking-caps: 0.08em;
+
+  /* layers inside the page (menus and dialogs are the browser's top layer) */
+  --z-sticky: 5;
+  --z-float: 8;
+  --z-tip: 60;
+
+  /* ---- semantic: the same for light and dark themes ---- */
+  --surface: var(--code-bg);
+  --line: var(--line-src, color-mix(in oklab, var(--code-fg) 13%, var(--code-bg)));
+  --line-strong: color-mix(in oklab, var(--code-fg) 24%, var(--code-bg));
+  --muted: var(--muted-src, color-mix(in oklab, var(--text) 64%, var(--code-bg)));
+  --faint: color-mix(in oklab, var(--text) 42%, var(--code-bg));
+  --accent: var(--theme-accent);
+  --accent-fg: var(--code-bg);
+  /* what's selected, open or on (a tab, a row, a pressed button): the accent, softly; a picked option is solid --accent */
+  --selected-bg: var(--selected-bg-src, color-mix(in oklab, var(--accent) 13%, var(--surface)));
+  --selected-ring: color-mix(in oklab, var(--accent) 45%, transparent);
+  --focus: var(--focus-src, var(--accent));
+  /* the border of the field being typed into */
+  --field-focus: color-mix(in oklab, var(--accent) 60%, var(--line));
+  /* under the pointer, whatever it sits on: the page, a card, a selected pill */
+  --hover-bg: var(--hover-bg-src, color-mix(in oklab, var(--text) 7%, transparent));
+  /* a placeholder for what isn't there yet (ui/Skeleton), and the highlight that sweeps over it */
+  --skeleton: color-mix(in oklab, var(--text) 9%, transparent);
+  --skeleton-glint: color-mix(in oklab, var(--text) 17%, transparent);
+  /* what's lifted off the page, by how far: a card, a tooltip or the review pill; a menu; a dialog */
+  --elev-1: 0 12px 28px -12px var(--shadow);
+  --elev-2: 0 18px 40px -12px var(--shadow);
+  --elev-3: 0 30px 70px -20px var(--shadow);
+  --add-bg: color-mix(in oklab, var(--add) 10%, transparent);
+  --del-bg: color-mix(in oklab, var(--del) 11%, transparent);
+  /* the diff, as VS Code paints it: the theme's diffEditor colors (--diff-*-src, which main.tsx sets),
+     VS Code's defaults where it sets none. Both see-through: the line color under every changed row, the
+     text color over it on a whole added or removed line, and on a replaced line's changed words */
+  --diff-add-line: var(--diff-add-line-src, #9bb95533);
+  --diff-del-line: var(--diff-del-line-src, #ff000033);
+  --diff-add-text: var(--diff-add-text-src, var(--diff-add-text-default));
+  --diff-del-text: var(--diff-del-text-src, #ff000033);
+  /* lens's green and red, everywhere: the theme's diff text color made solid, at a lightness that reads
+     as text on this appearance; lens's own pair when the theme has none */
+  --add: oklch(from var(--diff-add-text-src, var(--add-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+  --del: oklch(from var(--diff-del-text-src, var(--del-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+  /* the signals the theme also colors (its error and warning, its modified files), at the same readable
+     lightness; lens's own where it doesn't. A bug is shown as the theme's error */
+  --danger: oklch(from var(--danger-src, var(--danger-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+  --bug: oklch(from var(--danger-src, var(--bug-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+  --risk: oklch(from var(--risk-src, var(--risk-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+  --mod: oklch(from var(--mod-src, var(--mod-own)) clamp(var(--diff-l-min), l, var(--diff-l-max)) c h / 1);
+
+  /* ---- semantic: dark themes ---- */
+  --bg: var(--bg-src, color-mix(in oklab, var(--code-bg) 82%, #000));
+  --surface-2: color-mix(in oklab, var(--code-bg) 90%, var(--code-fg));
+  /* menus, tooltips, the review pill: lifted off the page */
+  --raised: var(--raised-src, color-mix(in oklab, var(--code-bg) 92%, var(--code-fg)));
+  --text: color-mix(in oklab, var(--code-fg) 90%, #fff);
+  --shadow: var(--shadow-src, #000000b0);
+  /* over the page, under a dialog */
+  --scrim: #00000066;
+  --add-own: #6cc58f;
+  --mod-own: #e0b45c;
+  --del-own: #f0855a;
+  /* destructive actions: a plain red, apart from --del */
+  --danger-own: #f26b6b;
+  --ren: #8fb3ff;
+  --bug-own: #f0855a;
+  --risk-own: #e0b45c;
+  --question: #8fb3ff;
+  --breaks: #c4a5ff;
+  --diff-l-min: 0.6;
+  --diff-l-max: 0.8;
+  --diff-add-text-default: #9ccc2c33;
+  color-scheme: dark;
+}
+
+/* a light code theme: warm paper around the code */
+:root[data-appearance='light'] {
+  --bg: var(--bg-src, color-mix(in oklab, var(--code-bg) 94%, #9c7f3c));
+  --surface-2: color-mix(in oklab, var(--code-bg) 89%, #9c7f3c);
+  --raised: var(--raised-src, var(--code-bg));
+  --text: color-mix(in oklab, var(--code-fg) 78%, #000);
+  --shadow: var(--shadow-src, #1c223038);
+  --scrim: #1c223052;
+  --add-own: #1f8a4c;
+  --mod-own: #a16207;
+  --del-own: #c2410c;
+  --danger-own: #c52a2a;
+  --ren: #2563eb;
+  --bug-own: #c2410c;
+  --risk-own: #b45309;
+  --question: #2563eb;
+  --breaks: #7c3aed;
+  --diff-l-min: 0.45;
+  --diff-l-max: 0.62;
+  --diff-add-text-default: #9ccc2c40;
+  color-scheme: light;
+}

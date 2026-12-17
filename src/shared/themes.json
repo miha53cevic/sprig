@@ -1,0 +1,78 @@
+[
+  {
+    "name": "andromeda-italic",
+    "bg": "#23262E",
+    "fg": "#D5CED9",
+    "accent": "#FFE66D",
+    "chrome": {
+      "bg": null,
+      "raised": null,
+      "selected-bg": null,
+      "hover-bg": null,
+      "shadow": "#14151aff",
+      "line": null,
+      "muted": null,
+      "focus": null,
+      "danger": "#fc644dff",
+      "risk": "#ff9f2eff",
+      "mod": null
+    }
+  },
+  {
+    "name": "github-dark",
+    "bg": "#24292e",
+    "fg": "#e1e4e8",
+    "accent": "#b392f0",
+    "chrome": {
+      "bg": "#1f2428ff",
+      "raised": "#1f2428ff",
+      "selected-bg": "#39414aff",
+      "hover-bg": "#282e34ff",
+      "shadow": null,
+      "line": null,
+      "muted": "#959da5ff",
+      "focus": "#005cc5ff",
+      "danger": "#f97583ff",
+      "risk": "#ffea7fff",
+      "mod": "#79b8ffff"
+    }
+  },
+  {
+    "name": "github-light",
+    "bg": "#fff",
+    "fg": "#24292e",
+    "accent": "#6f42c1",
+    "chrome": {
+      "bg": "#f6f8faff",
+      "raised": "#f6f8faff",
+      "selected-bg": "#e2e5e9ff",
+      "hover-bg": "#ebf0f4ff",
+      "shadow": null,
+      "line": "#e1e4e8ff",
+      "muted": "#6a737dff",
+      "focus": "#2188ffff",
+      "danger": "#cb2431ff",
+      "risk": "#f9c513ff",
+      "mod": "#005cc5ff"
+    }
+  },
+  {
+    "name": "monokai",
+    "bg": "#272822",
+    "fg": "#F8F8F2",
+    "accent": "#A6E22E",
+    "chrome": {
+      "bg": "#1e1f1cff",
+      "raised": "#1e1f1cff",
+      "selected-bg": "#75715eff",
+      "hover-bg": "#3e3d32ff",
+      "shadow": "#00000098",
+      "line": "#414339ff",
+      "muted": null,
+      "focus": null,
+      "danger": null,
+      "risk": null,
+      "mod": null
+    }
+  }
+]

@@ -1,0 +1,52 @@
+{
+  "name": "sprig",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": "github:miha53cevic/sprig",
+  "description": "The git phase of the lens family: see what state your agents left the repository in, and do the few git things that stay your call",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "engines": {
+    "bun": ">=1.4"
+  },
+  "scripts": {
+    "app": "bun --bun electron-forge start",
+    "app:dist": "bun --bun electron-forge package",
+    "app:zip": "bun run app:dist && bun scripts/zip.ts",
+    "app:icons": "bun scripts/icons.ts",
+    "app:smoke": "bun scripts/smoke.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.app.json",
+    "format": "prettier --write src test scripts forge.config.ts",
+    "format:check": "prettier --check src test scripts forge.config.ts",
+    "test": "bun run typecheck && bun run format:check && bun test test/"
+  },
+  "dependencies": {
+    "@pierre/diffs": "^1.7.3",
+    "@tanstack/react-virtual": "^3.15.2",
+    "bun-plugin-tailwind": "0.1.2",
+    "clsx": "^2.1.1",
+    "lucide-react": "1.91.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.3",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^8.0.1",
+    "@electron-forge/plugin-fuses": "^8.0.1",
+    "@electron-forge/shared-types": "^8.0.1",
+    "@electron/fuses": "^2.1.3",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@testing-library/dom": "^10.4.2",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^44.7.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2"
+  }
+}

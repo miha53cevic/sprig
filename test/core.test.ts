@@ -1,0 +1,95 @@
+// The app's controller without Electron: tabs, opening a repository, calls against a tab, and the
+// tabs coming back on the next start.
+
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Core, type Platform } from '../src/main/core.ts';
+import { Settings } from '../src/main/settings.ts';
+import { Store } from '../src/main/store.ts';
+import { fixture, sh, type Fixture } from './helpers.ts';
+
+const cleanups: (() => void)[] = [];
+afterEach(() =>
+  cleanups
+    .splice(0)
+    .reverse()
+    .forEach((fn) => fn()),
+);
+
+function makeCore(home: string) {
+  const events: string[] = [];
+  const platform: Platform = {
+    pickFolder: async () => null,
+    openExternal: () => {},
+    reveal: () => {},
+    copy: () => {},
+    version: '0.0.0',
+    emit: (name) => void events.push(name),
+    setTitle: () => {},
+  };
+  const settings = new Settings(home);
+  settings.set({ ...settings.get(), useGh: false, fetchMinutes: 0 });
+  const core = new Core(settings, new Store(home), platform, null);
+  cleanups.push(() => core.dispose());
+  return { core, events };
+}
+
+function setup(): { f: Fixture; home: string } {
+  const f = fixture();
+  const home = mkdtempSync(join(tmpdir(), 'sprig-home-'));
+  cleanups.push(() => {
+    f.cleanup();
+    rmSync(home, { recursive: true, force: true });
+  });
+  return { f, home };
+}
+
+test('opening: the Start tab takes it, a second open selects it, a folder outside git is refused', async () => {
+  const { f, home } = setup();
+  const { core } = makeCore(home);
+  await core.start();
+  expect(core.state().tabs.map((tab) => tab.root)).toEqual([null]);
+  expect(await core.openRepository(f.repo + '/')).toBeNull();
+  expect(core.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
+  await core.newTab();
+  expect(core.state().tabs).toHaveLength(2);
+  await core.openRepository(f.repo);
+  // the open tab is picked; the empty Start tab stays
+  expect(core.state().tabs.map((tab) => tab.root)).toEqual([f.repo, null]);
+  expect(core.state().active).toBe(core.state().tabs[0]!.id);
+  expect(await core.openRepository(f.dir)).toContain("isn't inside a git repository");
+});
+
+test('calls name a tab: its session answers, a Start tab refuses', async () => {
+  const { f, home } = setup();
+  const { core } = makeCore(home);
+  await core.start();
+  await core.openRepository(f.repo);
+  const tab = core.state().active;
+  // README.md partly staged (in both lists), new.txt untracked: two files, not three
+  f.write('README.md', 'hello\nstaged\n');
+  sh(f.repo, 'add', 'README.md');
+  f.write('README.md', 'hello\nstaged\nand not\n');
+  f.write('new.txt', 'new\n');
+  await Bun.sleep(300);
+  const snapshot = await core.handlers['repo:snapshot'](tab);
+  expect(snapshot?.head).toBe('main');
+  expect([snapshot?.staged, snapshot?.unstaged, snapshot?.uncommitted]).toEqual([1, 2, 2]);
+  expect((await core.handlers['repo:create'](tab, 'feat/x', 'main', false)).ok).toBe(true);
+  expect((await core.handlers['repo:switch'](tab, 'feat/x')).ok).toBe(true);
+  await core.newTab();
+  expect(() => core.handlers['repo:fetch'](core.state().active)).toThrow('no repository');
+});
+
+test('the tabs come back on the next start', async () => {
+  const { f, home } = setup();
+  const first = makeCore(home).core;
+  await first.start();
+  await first.openRepository(f.repo);
+  first.dispose();
+  const second = makeCore(home).core;
+  await second.start();
+  expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
+});
