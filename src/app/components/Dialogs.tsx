@@ -10,7 +10,7 @@ import { Modal } from '../../ui/Modal.tsx';
 import { Skeleton } from '../../ui/Skeleton.tsx';
 import { closeDialog, write } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { plural, worktreeName } from '../format.ts';
+import { plural, toggled, worktreeName } from '../format.ts';
 import { useFront, useStore, type Dialog } from '../store.ts';
 
 export function Dialogs() {
@@ -25,13 +25,7 @@ export function Dialogs() {
 /** The keys ticked in a list, and a setter for one of them */
 function useTicked() {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const tick = (key: string, on: boolean) =>
-    setTicked((now) => {
-      const next = new Set(now);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+  const tick = (key: string, on: boolean) => setTicked((now) => toggled(now, key, on));
   return { ticked, setTicked, tick };
 }
 

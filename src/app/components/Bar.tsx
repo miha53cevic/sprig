@@ -155,17 +155,24 @@ function Confirm({ ask }: { ask: ConfirmAsk }) {
   );
 }
 
+/** A branch name being typed: `taken` by another branch, `valid` when git allows it, it's free and it isn't `old` */
+function useBranchName(old: string | null) {
+  const { snapshot } = useFront();
+  const [name, setName] = useState(old ?? '');
+  const trimmed = name.trim();
+  const taken = trimmed !== old && !!snapshot?.branches.some((branch) => branch.name === trimmed);
+  const valid = isValidBranchName(trimmed) && !taken && trimmed !== old;
+  return { name, setName, trimmed, taken, valid };
+}
+
 function NewBranch({ from, label }: { from: string; label: string }) {
-  const { active, snapshot } = useFront();
-  const [name, setName] = useState('');
+  const { active } = useFront();
+  const { name, setName, trimmed, taken, valid } = useBranchName(null);
   const [checkout, setCheckout] = useState(true);
-  const taken = !!snapshot?.branches.some((branch) => branch.name === name.trim());
-  const valid = isValidBranchName(name.trim()) && !taken;
   const create = () => {
     if (!valid || active === null) return;
     closeAsk();
-    const branch = name.trim();
-    void write(active, `Creating ${branch}…`, () => call('repo:create', active, branch, from, checkout));
+    void write(active, `Creating ${trimmed}…`, () => call('repo:create', active, trimmed, from, checkout));
   };
   return (
     <div className='say-row' data-part='new-branch'>
@@ -213,15 +220,12 @@ function NewBranch({ from, label }: { from: string; label: string }) {
 
 function Rename({ name: old }: { name: string }) {
   const { active, snapshot } = useFront();
-  const [name, setName] = useState(old);
+  const { name, setName, trimmed, taken, valid } = useBranchName(old);
   const branch = snapshot?.branches.find((entry) => entry.name === old);
-  const taken = !!snapshot?.branches.some((entry) => entry.name === name.trim() && entry.name !== old);
-  const valid = isValidBranchName(name.trim()) && !taken && name.trim() !== old;
   const rename = () => {
     if (!valid || active === null) return;
     closeAsk();
-    const next = name.trim();
-    void write(active, `Renaming ${old} to ${next}…`, () => call('repo:rename', active, old, next));
+    void write(active, `Renaming ${old} to ${trimmed}…`, () => call('repo:rename', active, old, trimmed));
   };
   return (
     <div className='say-row' data-part='rename'>

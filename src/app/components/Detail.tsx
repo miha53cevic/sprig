@@ -24,7 +24,7 @@ import { Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askDelete, askDropStash, askRemoveWorktree, openInEditor, select, toggleDetail } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { ago, plural, short, splitPath, worktreeName } from '../format.ts';
+import { ago, plural, short, splitPath, toggled, worktreeName } from '../format.ts';
 import { useFront, useStore } from '../store.ts';
 import { PrMark } from './Sidebar.tsx';
 
@@ -186,7 +186,6 @@ function StatusLists({ status, cwd }: { status: StatusDetail; cwd: string | unde
 function CommitPanel({ sha }: { sha: string }) {
   const { value: detail, slow } = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha]);
   const avatars = useStore((state) => state.app?.avatars ?? {});
-  const active = useStore((state) => state.app?.active ?? -1);
   if (detail === undefined || slow) return <Loading />;
   if (!detail) return <Gone what='commit' />;
   const { commit } = detail;
@@ -225,7 +224,6 @@ function CommitPanel({ sha }: { sha: string }) {
           files={detail.files}
           folder={null}
           spec={(file) => ({ kind: 'commit', sha: commit.sha, path: file.path })}
-          tab={active}
         />
       </div>
     </>
@@ -233,7 +231,7 @@ function CommitPanel({ sha }: { sha: string }) {
 }
 
 function BranchPanel({ name }: { name: string }) {
-  const { snapshot, active } = useFront();
+  const { snapshot } = useFront();
   const {
     value: detail,
     current,
@@ -324,7 +322,6 @@ function BranchPanel({ name }: { name: string }) {
               files={detail.files}
               folder={null}
               spec={(file) => ({ kind: 'branch', base: detail.base, branch: detail.name, path: file.path })}
-              tab={active ?? -1}
             />
           </>
         )}
@@ -472,7 +469,6 @@ interface FileListProps {
   /** The worktree these files are in, for Open in editor; null: this tab's folder */
   folder: string | null;
   spec: (file: FileChange) => DiffSpec;
-  tab?: number;
 }
 
 /** The grammars asked for in this window: each loads once */
@@ -492,13 +488,7 @@ function preloadGrammars(paths: string[]): void {
 function FileList({ title, meta, files, folder, spec }: FileListProps) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(files.length === 1 ? [files[0]!.path] : []));
   useEffect(() => preloadGrammars(files.map((file) => file.path)), [files]);
-  const toggle = (path: string) =>
-    setOpen((now) => {
-      const next = new Set(now);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  const toggle = (path: string) => setOpen((now) => toggled(now, path));
   return (
     <Section title={title} meta={meta}>
       {files.map((file) => {

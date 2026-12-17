@@ -330,11 +330,7 @@ function RepoPage({ app }: { app: AppState }) {
             confirm({
               title: `Forget ${snapshot.name}?`,
               body: `sprig drops its settings for ${snapshot.root}, takes it off Recent and closes its tab. Nothing in the repository changes.`,
-              list: [],
-              warning: null,
               go: 'Forget',
-              tick: null,
-              option: null,
               run: async () => {
                 await call('app:forgetRepo', active);
               },

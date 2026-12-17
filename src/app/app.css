@@ -8,9 +8,6 @@
   .muted {
     color: var(--muted);
   }
-  .faint {
-    color: var(--faint);
-  }
   .mono {
     font-family: var(--font-mono);
   }

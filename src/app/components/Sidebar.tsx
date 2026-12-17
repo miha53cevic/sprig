@@ -93,7 +93,7 @@ export function Sidebar() {
           cleanable.length > 0 ? (
             <CleanupMark
               part='branch-cleanup-mark'
-              label={cleanupLabel(cleanable.length)}
+              label={`Clean up ${cleanable.length}`}
               onClick={() => update({ dialog: { kind: 'branch-cleanup' } })}
             />
           ) : undefined,
@@ -133,7 +133,7 @@ export function Sidebar() {
               worktreesCleanable.length > 0 ? (
                 <CleanupMark
                   part='worktree-cleanup-mark'
-                  label={cleanupLabel(worktreesCleanable.length)}
+                  label={`Clean up ${worktreesCleanable.length}`}
                   onClick={() => update({ dialog: { kind: 'worktree-cleanup' } })}
                 />
               ) : undefined,
@@ -295,7 +295,8 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
       data-branch={branch.name}
       {...dragProps}
     >
-      <StateIcon branch={branch} />
+      {/* every branch the same icon, the checked-out one in the accent: its PR mark says how it stands */}
+      <GitBranch size={13} className={branch.head ? 'text-accent' : undefined} />
       <span className='name' {...tipAttrs(branch.name, { cut: true })}>
         {branch.name}
       </span>
@@ -318,14 +319,6 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
     </div>
   );
 }
-
-/** Every branch the same icon, the checked-out one in the accent: its PR mark says how it stands. */
-function StateIcon({ branch }: { branch: Branch }) {
-  return <GitBranch size={13} className={branch.head ? 'text-accent' : undefined} />;
-}
-
-/** The same in both sections whatever the mix of merged and gone: the dialog says why each one can go. */
-const cleanupLabel = (count: number) => `Clean up ${count}`;
 
 /** A section header's way to its cleanup: a dot and a count, always shown while there's something to clean. */
 function CleanupMark({ part, label, onClick }: { part: string; label: string; onClick: () => void }) {

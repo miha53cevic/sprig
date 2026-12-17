@@ -29,6 +29,14 @@ export { plural } from '../shared/plural.ts';
 
 export const short = (sha: string) => sha.slice(0, 7);
 
+/** A copy of `set` with `key` in it (`on`) or not; without `on`, flipped. */
+export function toggled<T>(set: Set<T>, key: T, on = !set.has(key)): Set<T> {
+  const next = new Set(set);
+  if (on) next.add(key);
+  else next.delete(key);
+  return next;
+}
+
 /** A path split into its file name and its folder, as the file lists show it. */
 export function splitPath(path: string): { name: string; folder: string } {
   const slash = path.lastIndexOf('/');
