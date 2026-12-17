@@ -23,6 +23,7 @@ import type {
   WorktreeRemovePreview,
   WriteResult,
 } from '../shared/contract.ts';
+import { worktreeName } from '../shared/paths.ts';
 import { plural } from '../shared/plural.ts';
 import type { RepoSettings } from '../shared/settings.ts';
 import type {
@@ -405,11 +406,19 @@ export class RepoSession {
       const branch = this.branchNamed(name);
       if (branch?.head) return this.done(`Already on ${name}`);
       if (branch?.worktree) {
-        return { ok: false, code: 'elsewhere', error: `${name} is checked out in ${branch.worktree}.` };
+        return {
+          ok: false,
+          code: 'elsewhere',
+          error: `${name} is checked out in ${worktreeName(this.root, branch.worktree)}.`,
+        };
       }
       const local = this.snapshot?.branches.find((entry) => entry.name === name.slice(name.indexOf('/') + 1));
       if (!branch && local?.worktree) {
-        return { ok: false, code: 'elsewhere', error: `${local.name} is checked out in ${local.worktree}.` };
+        return {
+          ok: false,
+          code: 'elsewhere',
+          error: `${local.name} is checked out in ${worktreeName(this.root, local.worktree)}.`,
+        };
       }
       try {
         const switched = await ops.switchBranch(this.root, name);
@@ -427,7 +436,7 @@ export class RepoSession {
   create(name: string, from: string, checkout: boolean): Promise<WriteResult> {
     return this.write(async () => {
       const undo = await ops.createBranch(this.root, name, from, checkout);
-      return this.done(`Created ${name}${checkout ? ' and checked it out' : ''}`, {
+      return this.done(`Created ${name}`, {
         label: 'create ' + name,
         run: async () => {
           if (checkout) throw new Error(`${name} is checked out; switch away first.`);
@@ -461,11 +470,14 @@ export class RepoSession {
   delete(name: string, force: boolean, alsoRemote: boolean): Promise<WriteResult> {
     return this.write(async () => {
       const branch = this.needBranch(name);
-      if (branch.head) return { ok: false, error: `${name} is checked out here; switch away first.` };
+      if (branch.head) return { ok: false, error: `Switch away from ${name} first.` };
       const undos: (() => Promise<void>)[] = [];
       if (branch.worktree) {
         if (this.hasChanges(branch.worktree))
-          return { ok: false, error: `${name} is checked out in ${branch.worktree}, which has changes.` };
+          return {
+            ok: false,
+            error: `${name} is checked out in ${worktreeName(this.root, branch.worktree)}, with changes.`,
+          };
         await ops.removeWorktree(this.root, branch.worktree, false);
       }
       undos.push(await ops.deleteBranch(this.root, name, force));
@@ -486,7 +498,7 @@ export class RepoSession {
         const cwd = branch.worktree ?? this.root;
         await ops.fetchAll(cwd).catch(() => {});
         if (mode === 'ff' && (await ops.hasDiverged(cwd))) {
-          return { ok: false, code: 'diverged', error: `${name} and origin have each moved on.` };
+          return { ok: false, code: 'diverged', error: `${name} has diverged from origin.` };
         }
         const undo = await ops.pullCurrent(cwd, mode);
         return this.done(`Pulled ${name}`, { label: 'pull ' + name, run: undo });
@@ -499,7 +511,7 @@ export class RepoSession {
           return {
             ok: false,
             code: 'diverged',
-            error: `${name} and origin have each moved on: check it out to pull with a rebase or a merge.`,
+            error: `${name} has diverged: check it out to pull.`,
           };
         }
         throw error;
@@ -522,7 +534,7 @@ export class RepoSession {
         await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone);
       } catch (error) {
         if (/rejected|non-fast-forward|stale info/.test(message(error)) && !force) {
-          return { ok: false, code: 'force', error: `origin has commits ${name} doesn't. Pull first, or force push.` };
+          return { ok: false, code: 'force', error: 'origin has newer commits: pull first.' };
         }
         throw error;
       }
@@ -553,9 +565,8 @@ export class RepoSession {
     const ffIn = this.where(b);
     const changes = (where: string | null) =>
       where && this.hasChanges(where)
-        ? `${where === this.root ? 'this folder' : where} has changes not committed`
+        ? `${where === this.root ? 'this folder' : worktreeName(this.root, where)} has changes`
         : null;
-    const onRemote = remoteB ? 'a remote branch can only be rebased onto' : null;
     /** The first reason it can't run, if any: none, and it can */
     const option = (kind: DropKind, where: string | null, ...reasons: (string | null)[]) => {
       const why = reasons.find((reason) => reason !== null) ?? null;
@@ -568,12 +579,18 @@ export class RepoSession {
       behindA,
       options: [
         option('rebase', rebaseIn, changes(rebaseIn), behindA ? null : `${a} already has every commit of ${b}`),
-        option('merge', mergeIn, onRemote, changes(mergeIn), aheadA ? null : `${b} already has every commit of ${a}`),
+        option(
+          'merge',
+          mergeIn,
+          remoteB ? "Can't merge into a remote branch" : null,
+          changes(mergeIn),
+          aheadA ? null : `${b} already has every commit of ${a}`,
+        ),
         // what can never fast-forward says so before a folder's changes, which only hold it up
         option(
           'ff',
           ffIn,
-          onRemote,
+          remoteB ? "Can't fast-forward a remote branch" : null,
           canFf ? null : `${b} has commits ${a} doesn't`,
           aheadA ? null : 'nothing to move',
           changes(ffIn),

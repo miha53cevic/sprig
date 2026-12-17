@@ -90,7 +90,16 @@ function Cleanup({ part, title, description, go, count, onGo, rows, skipped, chi
       ) : (
         <div className='flex flex-col gap-1'>{rows}</div>
       )}
-      {skipped.length > 0 && <p className='muted text-xs'>Not offered: {skipped.join(' · ')}</p>}
+      {skipped.length > 0 && (
+        <details className='muted text-xs' data-part='cleanup-skipped'>
+          <summary className='cursor-pointer'>{skipped.length} not offered</summary>
+          <ul className='m-0 mt-1 pl-4'>
+            {skipped.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {children}
       <div className='pb-2' />
     </Modal>
@@ -115,14 +124,12 @@ function BranchCleanup() {
     );
   };
   const anyOnOrigin = preview?.branches.some((candidate) => candidate.onOrigin && ticked.has(candidate.name));
-  const losing =
-    preview?.branches.filter((candidate) => ticked.has(candidate.name) && candidate.lost.length).length ?? 0;
   return (
     <Cleanup
       part='branch-cleanup'
       title='Clean up branches'
-      description={`Merged into ${snapshot?.mergedInto.join(', ') || 'the default branch'}, stacked, or gone from origin. Protected branches are never offered. Undo brings them back for 30 s.`}
-      go={`Delete ${plural(ticked.size, 'branch', 'branches')}`}
+      description='Merged, stacked, or deleted on origin.'
+      go={`Delete ${ticked.size}`}
       count={ticked.size}
       onGo={run}
       skipped={preview?.skipped ?? []}
@@ -142,7 +149,7 @@ function BranchCleanup() {
             hint={
               candidate.reason +
               (candidate.worktree
-                ? ` · its worktree ${snapshot ? worktreeName(snapshot.root, candidate.worktree) : candidate.worktree} goes too`
+                ? ` · worktree ${snapshot ? worktreeName(snapshot.root, candidate.worktree) : candidate.worktree} goes too`
                 : '')
             }
             meta={
@@ -154,14 +161,9 @@ function BranchCleanup() {
         )) ?? null
       }
     >
-      {losing > 0 && (
-        <p className='warn'>
-          {plural(losing, 'ticked branch has', 'ticked branches have')} commits on no other branch: they'd be lost.
-        </p>
-      )}
       {anyOnOrigin && (
         <Checkbox checked={remote} onChange={setRemote}>
-          Also delete them on origin
+          Also on origin
         </Checkbox>
       )}
     </Cleanup>
@@ -189,8 +191,8 @@ function WorktreeCleanup() {
     <Cleanup
       part='worktree-cleanup'
       title='Clean up worktrees'
-      description='Worktrees whose branch is merged, and records of folders that are gone. Only clean ones are offered: nothing uncommitted is lost.'
-      go={`Remove ${plural(ticked.size, 'worktree')}`}
+      description='Merged, or their folder is gone.'
+      go={`Remove ${ticked.size}`}
       count={ticked.size}
       onGo={run}
       skipped={list?.skipped ?? []}
@@ -214,7 +216,7 @@ function WorktreeCleanup() {
     >
       {list?.worktrees.some((candidate) => candidate.branch && ticked.has(candidate.path)) && (
         <Checkbox checked={branches} onChange={setBranches}>
-          Also delete their merged branches
+          Also delete their branches
         </Checkbox>
       )}
     </Cleanup>

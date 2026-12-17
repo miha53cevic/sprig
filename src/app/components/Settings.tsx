@@ -85,7 +85,7 @@ function General({ app }: { app: AppState }) {
   return (
     <>
       <h2>General</h2>
-      <Row label='Editor' hint='Where Open in editor opens a file or a worktree.'>
+      <Row label='Editor' hint='For Open in editor.'>
         <Segmented
           label='Editor'
           options={EDITOR_IDS.map((id) => ({ value: id, label: EDITOR_NAMES[id] }))}
@@ -93,10 +93,7 @@ function General({ app }: { app: AppState }) {
           onChange={(value) => set('editor', value)}
         />
       </Row>
-      <Row
-        label='Auto-fetch'
-        hint='How often the front tab fetches. Background tabs never do; a repository can set its own.'
-      >
+      <Row label='Auto-fetch' hint='The front tab only.'>
         <Segmented
           label='Auto-fetch'
           options={FETCH_CHOICES.map((minutes) => ({ value: minutes, label: fetchLabel(minutes) }))}
@@ -104,10 +101,7 @@ function General({ app }: { app: AppState }) {
           onChange={(value) => set('fetchMinutes', value)}
         />
       </Row>
-      <Row
-        label='Protected branches'
-        hint='Never offered by the cleanups, in any repository. A repository can add its own.'
-      >
+      <Row label='Protected branches' hint='Never offered by the cleanups.'>
         <ChipSelect
           label='Protected branches'
           values={settings.protectedBranches}
@@ -181,9 +175,7 @@ function Integrations({ app }: { app: AppState }) {
                 </Button>
               </span>
             )}
-            <span className='mt-1 block'>
-              Read-only: PR marks, PR bases for comparing, avatars. Off: none of those, and squash merges show as gone?.
-            </span>
+            <span className='mt-1 block'>PRs and avatars. Read-only.</span>
           </>
         }
       >
@@ -243,7 +235,7 @@ function Updates({ app }: { app: AppState }) {
           </Button>
         ) : null}
       </Row>
-      <Row label='Check daily' hint='Once a day, from GitHub releases. Nothing else is sent.'>
+      <Row label='Check daily' hint='From GitHub releases.'>
         <Switch
           checked={settings.dailyUpdateCheck}
           onChange={(value) => set('dailyUpdateCheck', value)}
@@ -251,7 +243,7 @@ function Updates({ app }: { app: AppState }) {
           quiet
         />
       </Row>
-      <Row label="What's new" hint='The release notes on GitHub.'>
+      <Row label="What's new">
         <Button size='sm' onClick={() => void call('app:openReleaseNotes')}>
           Open
         </Button>
@@ -267,7 +259,7 @@ function RepoPage({ app }: { app: AppState }) {
   if (!snapshot || !repo || active === null) return null;
   const setRepo = (key: string, value: unknown) => void call('app:setRepoSetting', active, key, value);
   const def = snapshot.defaultBranch ?? 'main';
-  const appProtected = app.settings.protectedBranches.join(', ') || 'none';
+  const appProtected = app.settings.protectedBranches.join(', ');
   return (
     <>
       <h2>{snapshot.name}</h2>
@@ -277,7 +269,7 @@ function RepoPage({ app }: { app: AppState }) {
           <span className='ellipsis'>{tilde(snapshot.root, homeOf(snapshot.root))}</span>
         </button>
       </Row>
-      <Row label='Compare with' hint="Branches are compared with this, or with their PR's target.">
+      <Row label='Compare with' hint="Or a PR's target.">
         <BranchPicker
           label='Compare with'
           value={repo.compareWith}
@@ -286,10 +278,7 @@ function RepoPage({ app }: { app: AppState }) {
           onPick={(name) => setRepo('compareWith', name)}
         />
       </Row>
-      <Row
-        label='Merged into'
-        hint="A branch counts as merged when it's in one of these. origin's default branch is always first."
-      >
+      <Row label='Merged into' hint='What counts as merged.'>
         <ChipSelect
           label='Merged into'
           values={repo.mergedInto.filter((name) => name !== def)}
@@ -299,7 +288,7 @@ function RepoPage({ app }: { app: AppState }) {
           placeholder='add a branch'
         />
       </Row>
-      <Row label='Also protected here' hint={`Added to the app's list (${appProtected}) for this repository only.`}>
+      <Row label='Also protected here' hint={appProtected ? `Besides ${appProtected}.` : undefined}>
         <ChipSelect
           label='Also protected here'
           values={repo.protectedBranches}
@@ -308,10 +297,7 @@ function RepoPage({ app }: { app: AppState }) {
           placeholder='add a branch'
         />
       </Row>
-      <Row
-        label='Auto-fetch'
-        hint={`Overrides the app's ${fetchLabel(app.settings.fetchMinutes)} for this repository.`}
-      >
+      <Row label='Auto-fetch' hint={`Instead of the app's ${fetchLabel(app.settings.fetchMinutes)}.`}>
         <Segmented
           label='Auto-fetch for this repository'
           options={[
@@ -322,14 +308,14 @@ function RepoPage({ app }: { app: AppState }) {
           onChange={(value) => setRepo('fetchMinutes', value === -1 ? null : value)}
         />
       </Row>
-      <Row label='Forget' hint="Drops these settings and closes the tab. The repository itself isn't touched.">
+      <Row label='Forget' hint="The repository isn't touched.">
         <Button
           size='sm'
           variant='danger'
           onClick={() =>
             confirm({
               title: `Forget ${snapshot.name}?`,
-              body: `sprig drops its settings for ${snapshot.root}, takes it off Recent and closes its tab. Nothing in the repository changes.`,
+              body: "The repository isn't touched.",
               go: 'Forget',
               run: async () => {
                 await call('app:forgetRepo', active);

@@ -89,7 +89,7 @@ export function Toolbar() {
       )}
       <IconButton
         label={detailOpen ? 'Hide detail panel' : 'Show detail panel'}
-        shortcut='⌘\'
+        shortcut='⌘I'
         tipSide='end'
         onClick={toggleDetail}
       >

@@ -43,7 +43,7 @@ export function setAppMenu(window: AppWindow): void {
       label: 'View',
       submenu: [
         { label: 'Filter Branches', accelerator: 'Cmd+F', click: () => core.command('filter') },
-        { label: 'Toggle Detail Panel', accelerator: 'Cmd+\\', click: () => core.command('toggle-detail') },
+        { label: 'Toggle Detail Panel', accelerator: 'Cmd+I', click: () => core.command('toggle-detail') },
         ...(app.isPackaged
           ? []
           : [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }, { role: 'reload' as const }]),

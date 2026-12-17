@@ -126,7 +126,7 @@ function Head({ title, children, actions }: { title: ReactNode; children?: React
       <div className='top'>
         <span className='title'>{title}</span>
         {actions}
-        <IconButton label='Close' shortcut='⌘\' size='sm' tipSide='end' onClick={() => (select(null), toggleDetail())}>
+        <IconButton label='Close' shortcut='⌘I' size='sm' tipSide='end' onClick={() => (select(null), toggleDetail())}>
           <X size={14} />
         </IconButton>
       </div>

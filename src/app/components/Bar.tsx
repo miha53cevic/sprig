@@ -28,7 +28,7 @@ import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { closeAsk, dismiss, openInEditor, operation, pullWith, runDrop, undo, write } from '../actions.ts';
 import { call } from '../bridge.ts';
-import { plural, short } from '../format.ts';
+import { plural, short, worktreeName } from '../format.ts';
 import { useFront, useStore, type Ask, type ConfirmAsk } from '../store.ts';
 
 export function Bar() {
@@ -201,13 +201,7 @@ function NewBranch({ from, label }: { from: string; label: string }) {
           </Checkbox>
         }
       />
-      <span className='grow warn'>
-        {name && taken
-          ? "There's a branch with that name already."
-          : name && !valid
-            ? "git doesn't allow that name."
-            : ''}
-      </span>
+      <span className='grow warn'>{name && taken ? 'Name taken' : name && !valid ? 'Not a valid name' : ''}</span>
       <Button size='xs' onClick={closeAsk}>
         Cancel
       </Button>
@@ -245,13 +239,7 @@ function Rename({ name: old }: { name: string }) {
         onKeyDown={(event) => event.key === 'Enter' && rename()}
       />
       <span className='grow muted text'>
-        {taken ? (
-          <span className='warn'>There's a branch with that name already.</span>
-        ) : branch?.upstream ? (
-          `Only the local branch: ${branch.upstream} keeps its name.`
-        ) : (
-          ''
-        )}
+        {taken ? <span className='warn'>Name taken</span> : branch?.upstream ? `${branch.upstream} keeps its name` : ''}
       </span>
       <Button size='xs' onClick={closeAsk}>
         Cancel
@@ -263,26 +251,15 @@ function Rename({ name: old }: { name: string }) {
   );
 }
 
-const DROP_WORDS: Record<DropKind, { button: string; detail: string; command: (a: string, b: string) => string }> = {
-  rebase: {
-    button: 'Rebase',
-    detail: 'Replays its commits on top. Branches stacked on it move too (--update-refs).',
-    command: (a, b) => `git rebase --update-refs ${b} ${a}`,
-  },
-  merge: {
-    button: 'Merge',
-    detail: 'A merge commit on the target, even when it could fast-forward.',
-    command: (a, b) => `git merge --no-ff ${a}  (on ${b})`,
-  },
-  ff: {
-    button: 'Fast-forward',
-    detail: 'Moves the target up to it: no new commits.',
-    command: (a, b) => `git merge --ff-only ${a}  (on ${b})`,
-  },
+const DROP_WORDS: Record<DropKind, { button: string; detail: string }> = {
+  rebase: { button: 'Rebase', detail: 'Replays its commits on top; stacked branches follow.' },
+  merge: { button: 'Merge', detail: 'Always a merge commit.' },
+  ff: { button: 'Fast-forward', detail: 'Moves the target up; no new commit.' },
 };
 
 function Drop({ ask }: { ask: Extract<Ask, { kind: 'drop' }> }) {
   const { preview } = ask;
+  const { snapshot } = useFront();
   const first = preview.options.find((option) => option.possible)?.kind;
   return (
     <div className='say-row' data-part='drop'>
@@ -299,7 +276,7 @@ function Drop({ ask }: { ask: Extract<Ask, { kind: 'drop' }> }) {
       {preview.options.map((option) => {
         const words = DROP_WORDS[option.kind];
         const tip = option.possible
-          ? `${words.detail}${option.where ? ` Runs in ${option.where}.` : ''} ${words.command(preview.a, preview.b)}`
+          ? `${words.detail}${option.where ? ` Runs in ${snapshot ? worktreeName(snapshot.root, option.where) : option.where}.` : ''}`
           : option.why;
         return (
           // a disabled button gets no pointer events: its wrapper carries the reason
@@ -332,7 +309,7 @@ function Diverged({ name }: { name: string }) {
         <b>{name}</b> and <b>{upstream}</b> have both moved{' '}
         {branch && (
           <span className='muted'>
-            · {plural(branch.ahead, 'commit')} here, {plural(branch.behind, 'commit')} on origin
+            · {branch.ahead} ahead, {branch.behind} behind
           </span>
         )}
       </span>

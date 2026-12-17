@@ -763,16 +763,17 @@
   .say-row .text {
     min-width: 0;
   }
-  /* a new line in the bar (a question, a result, work starting) settles in from just above; the row's
-     tint follows. Once the page has settled (ui/motion.ts), so what it opens with stays put. */
+  /* a new line in the bar (a question, a result, work starting) flows in from the left, all its parts
+     together; the row's tint follows. Once the page has settled (ui/motion.ts), so what it opens with
+     stays put; with less motion, base.css drops the transition and it just appears. */
   .motion .say-row > *,
   .motion .say-more {
     transition:
-      opacity var(--motion-enter),
-      translate var(--motion-enter);
+      opacity var(--motion-move),
+      translate var(--motion-move);
     @starting-style {
       opacity: 0;
-      translate: 0 -4px;
+      translate: -16px 0;
     }
   }
   .say-row .msg {

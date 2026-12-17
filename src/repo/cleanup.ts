@@ -15,19 +15,19 @@ export function branchCandidates(snapshot: RepoSnapshot, lostCommits: (name: str
   for (const branch of snapshot.branches) {
     if (branch.head || branch.protected || branch.state === 'open') continue;
     if (branch.worktree && dirtyWorktree(snapshot, branch.worktree)) {
-      skipped.push(`${branch.name}: checked out in ${branch.worktree} with changes not committed`);
+      skipped.push(`${branch.name}: has changes`);
       continue;
     }
-    const pr = branch.pr ? `#${branch.pr.number}` : null;
-    const where = branch.upstreamGone ? 'deleted on origin' : branch.upstream ? 'still on origin' : 'never pushed';
+    // the PR is in the row's label, so the reason leaves it out
+    const where = branch.upstreamGone ? 'deleted on origin' : branch.upstream ? 'on origin' : 'never pushed';
     const lost = branch.state === 'merged' ? [] : lostCommits(branch.name);
     let reason: string;
     if (branch.state === 'merged') {
-      reason = `${pr ? `PR ${pr} merged` : `merged into ${snapshot.mergedInto[0] ?? 'main'}`} · ${where}`;
+      reason = `merged · ${where}`;
     } else if (branch.state === 'stacked') {
-      reason = `PR ${pr} merged into ${branch.stackedInto}, which isn't in ${snapshot.mergedInto[0] ?? 'main'} yet`;
+      reason = `stacked on ${branch.stackedInto}`;
     } else {
-      reason = `deleted on origin, no merged PR`;
+      reason = 'deleted on origin';
     }
     branches.push({
       name: branch.name,
@@ -53,15 +53,13 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
         path: worktree.path,
         branch: worktree.branch,
         ticked: true,
-        reason: "folder is gone · only git's record is left",
+        reason: 'folder gone',
         prunable: true,
       });
       continue;
     }
     if (!worktree.merged) {
-      skipped.push(
-        `${worktreeName(snapshot.root, worktree.path)}: not merged${worktree.dirty ? `, ${worktree.dirty} changed files` : ''}`,
-      );
+      skipped.push(`${worktreeName(snapshot.root, worktree.path)}: not merged`);
       continue;
     }
     if (worktree.dirty) {
@@ -69,7 +67,7 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
         path: worktree.path,
         branch: worktree.branch,
         ticked: false,
-        reason: `merged · ${plural(worktree.dirty, 'changed file')} would be lost`,
+        reason: `merged · ${plural(worktree.dirty, 'uncommitted file')}`,
         prunable: false,
       });
       continue;
@@ -78,7 +76,8 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
       path: worktree.path,
       branch: worktree.branch,
       ticked: !worktree.locked,
-      reason: `${worktree.branch ?? 'detached'} · merged · clean${worktree.locked ? ' · locked' : ''}`,
+      // the branch is in the row's label
+      reason: worktree.locked ? 'merged · locked' : 'merged',
       prunable: false,
     });
   }

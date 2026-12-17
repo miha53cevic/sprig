@@ -6,7 +6,7 @@ import type { DropKind, WriteResult } from '../shared/contract.ts';
 import type { RepoSnapshot } from '../shared/types.ts';
 import { slideOut } from '../ui/motion.ts';
 import { call, on } from './bridge.ts';
-import { plural } from './format.ts';
+import { plural, worktreeName } from './format.ts';
 import {
   getState,
   update,
@@ -204,11 +204,11 @@ export function ask(question: Ask): void {
   update({ ask: question, menu: null });
 }
 
-type Optional = 'list' | 'warning' | 'tick' | 'option';
+type Optional = 'body' | 'list' | 'warning' | 'tick' | 'option';
 
-/** A confirm in the bar; what it leaves out it doesn't have (no list, no warning, no ticks). */
+/** A confirm in the bar; what it leaves out it doesn't have (no line, no list, no warning, no ticks). */
 export function confirm(question: Omit<ConfirmAsk, 'kind' | Optional> & Partial<Pick<ConfirmAsk, Optional>>): void {
-  ask({ kind: 'confirm', list: [], warning: null, tick: null, option: null, ...question });
+  ask({ kind: 'confirm', body: '', list: [], warning: null, tick: null, option: null, ...question });
 }
 
 export const closeAsk = () => update({ ask: null });
@@ -249,14 +249,23 @@ export async function switchTo(name: string): Promise<void> {
     const branch = snapshot?.branches.find(
       (entry) => entry.name === name || entry.name === name.replace(/^[^/]+\//, ''),
     );
-    if (branch?.worktree) confirmOpenWorktree(tab, branch.worktree);
+    // the question says it all, and Cancel leaves no error behind
+    if (branch?.worktree) {
+      update({ note: null });
+      confirmOpenWorktree(tab, branch.name, branch.worktree);
+    }
   }
 }
 
-function confirmOpenWorktree(tab: number, path: string): void {
+/** A worktree by its name under the repository, else its folder's */
+const wtName = (tab: number, path: string) => {
+  const root = getState().snapshots[tab]?.root;
+  return root ? worktreeName(root, path) : (path.split('/').at(-1) ?? path);
+};
+
+function confirmOpenWorktree(tab: number, name: string, path: string): void {
   confirm({
-    title: 'Checked out in another worktree',
-    body: `It's checked out in ${path}. Open that worktree as a tab?`,
+    title: `${name} is open in ${wtName(tab, path)}`,
     go: 'Open as tab',
     safe: true,
     run: async () => {
@@ -298,6 +307,8 @@ export async function push(name: string): Promise<void> {
   const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false), 'push:' + name);
   if (!result.ok && result.code === 'force') {
     const again = await call('repo:pushPreview', tab, name);
+    // as with switchTo: the question replaces the error, so Cancel leaves none behind
+    update({ note: null });
     confirmForcePush(tab, name, again?.lost ?? []);
   }
 }
@@ -305,9 +316,9 @@ export async function push(name: string): Promise<void> {
 function confirmForcePush(tab: number, name: string, lost: string[]): void {
   confirm({
     title: `Force push ${name}?`,
-    body: `${name} and origin/${name} have each moved (after a rebase, that's expected). A force push replaces origin's copy with yours, unless someone pushed since sprig last looked (--force-with-lease).`,
+    body: "Replaces origin's copy.",
     list: lost,
-    warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')} you don't have:` : null,
+    warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')}:` : null,
     go: 'Force push',
     run: async () => {
       await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true), 'push:' + name);
@@ -321,15 +332,13 @@ export async function askDelete(name: string): Promise<void> {
   if (!preview) return;
   const safe = !preview.lost.length;
   confirm({
-    title: `Delete branch ${name}?`,
-    body: safe
-      ? `Every commit on it is on another branch${preview.pr ? ` (PR #${preview.pr})` : ''}, so nothing is lost. Undo brings it back for 30 s.${preview.worktree ? ` Its worktree ${preview.worktree} goes too.` : ''}`
-      : `Undo brings it back for 30 s.${preview.worktree ? ` Its worktree ${preview.worktree} goes too.` : ''}`,
+    title: `Delete ${name}?`,
+    body: preview.worktree ? `Its worktree ${wtName(tab, preview.worktree)} goes too.` : '',
     list: preview.lost,
-    warning: safe ? null : `${plural(preview.lost.length, 'commit')} on no other branch would be lost:`,
-    go: `Delete ${name}`,
-    tick: safe ? null : 'Delete anyway, losing those commits (-D)',
-    option: preview.onOrigin ? `Also delete origin/${name}` : null,
+    warning: safe ? null : `Would lose ${plural(preview.lost.length, 'commit')}:`,
+    go: 'Delete',
+    tick: safe ? null : 'Delete anyway',
+    option: preview.onOrigin ? 'Also on origin' : null,
     run: async (alsoRemote) => {
       await write(tab, `Deleting ${name}…`, () => call('repo:delete', tab, name, !safe, alsoRemote));
     },
@@ -371,16 +380,14 @@ export async function askRemoveWorktree(path: string): Promise<void> {
   const preview = await call('repo:worktreePreview', tab, path);
   if (!preview) return;
   const dirty = preview.dirty.length > 0;
-  const name = path.split('/').at(-1);
+  const name = wtName(tab, path);
   confirm({
     title: `Remove worktree ${name}?`,
-    body: `Deletes the folder ${path}.${preview.branch ? ` Its branch ${preview.branch} stays.` : ''}`,
+    body: preview.branch ? `${preview.branch} stays.` : '',
     list: preview.dirty,
-    warning: dirty
-      ? `${plural(preview.dirty.length, 'file has', 'files have')} changes that were never committed and can't be undone:`
-      : null,
-    go: `Remove ${name}`,
-    tick: dirty ? 'Remove anyway, losing those changes (--force)' : null,
+    warning: dirty ? `Would lose ${plural(preview.dirty.length, 'uncommitted file')}:` : null,
+    go: 'Remove',
+    tick: dirty ? 'Remove anyway' : null,
     run: async () => {
       const result = await write(tab, `Removing ${name}…`, () => call('repo:removeWorktree', tab, path, dirty));
       if (result.ok) select(null);
@@ -394,8 +401,7 @@ export function askDropStash(sha: string): void {
   if (!stash) return;
   confirm({
     title: `Drop stash "${stash.message}"?`,
-    body: "Undo restores it for 30 s (git keeps the commit until it's collected).",
-    go: 'Drop stash',
+    go: 'Drop',
     run: async () => {
       const result = await write(tab, 'Dropping the stash…', () => call('repo:dropStash', tab, sha));
       if (result.ok) select(null);
@@ -409,9 +415,8 @@ export function askClearStashes(): void {
   if (!stashes.length) return;
   confirm({
     title: `Drop ${stashes.length === 1 ? 'the stash' : `all ${stashes.length} stashes`}?`,
-    body: 'Undo restores them for 30 s.',
     list: stashes.map((stash) => stash.message),
-    go: stashes.length === 1 ? 'Drop stash' : `Drop ${stashes.length} stashes`,
+    go: stashes.length === 1 ? 'Drop' : `Drop ${stashes.length}`,
     run: async () => {
       await write(tab, 'Dropping the stashes…', () => call('repo:clearStashes', tab));
     },

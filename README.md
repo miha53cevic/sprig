@@ -31,7 +31,7 @@ Open a repository (⌘O); each one is a tab (⌘T, ⌘W, ⌘1–9). The front ta
 | ⌘1–⌘9 | Go to a tab |
 | ⌘F | Filter branches |
 | ⌘⇧F | Fetch now |
-| ⌘\ | Show or hide the detail panel |
+| ⌘I | Show or hide the detail panel |
 | ⌘Z | Undo the last change, while the bar offers it |
 | ⌘, | Settings |
 

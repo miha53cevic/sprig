@@ -19,7 +19,7 @@ export type Filter = 'all' | 'open' | 'merged';
 export interface ConfirmAsk {
   kind: 'confirm';
   title: string;
-  /** What goes and what stays */
+  /** One short line, or '': what else goes, what stays */
   body: string;
   /** Lines listed under it (files, commits) */
   list: string[];
