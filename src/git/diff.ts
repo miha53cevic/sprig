@@ -3,8 +3,8 @@
 // A diff past MAX_LINES, or of a binary file, comes back without its text and says why.
 
 import type { DiffResult, DiffSpec, FileChange } from '../shared/types.ts';
-import { gitRaw, splitZ } from './run.ts';
-import { parseNumstat } from './status.ts';
+import { gitRaw, records } from './run.ts';
+import { parseNumstat, withCounts } from './status.ts';
 
 /** More lines than a panel should render at once */
 export const MAX_LINES = 2000;
@@ -12,17 +12,17 @@ export const MAX_LINES = 2000;
 /** `--name-status -z` → files. */
 export function parseNameStatus(out: string): FileChange[] {
   const files: FileChange[] = [];
-  const records = splitZ(out).map((record) => record.replace(/^\n/, ''));
-  for (let index = 0; index < records.length; index++) {
-    const code = records[index]!;
+  const fields = records(out);
+  for (let index = 0; index < fields.length; index++) {
+    const code = fields[index]!;
     if (!/^[ACDMRTUX]\d*$/.test(code)) continue;
     const letter = code[0] as FileChange['status'];
     if (letter === 'R' || letter === 'C') {
-      const oldPath = records[++index] ?? '';
-      const path = records[++index] ?? '';
+      const oldPath = fields[++index] ?? '';
+      const path = fields[++index] ?? '';
       files.push({ path, oldPath, status: letter, add: 0, del: 0 });
     } else {
-      files.push({ path: records[++index] ?? '', oldPath: null, status: letter, add: 0, del: 0 });
+      files.push({ path: fields[++index] ?? '', oldPath: null, status: letter, add: 0, del: 0 });
     }
   }
   return files;
@@ -35,14 +35,10 @@ export async function changedFiles(cwd: string, args: string[]): Promise<FileCha
     gitRaw(cwd, ['diff', '--numstat', '-z', '-M', ...args, '--']),
   ]);
   if (names.code !== 0) return [];
-  const numbers = parseNumstat(counts.stdout);
-  return parseNameStatus(names.stdout).map((file) => {
-    const count = numbers.get(file.path);
-    return count ? { ...file, add: count[0], del: count[1] } : file;
-  });
+  return withCounts(parseNameStatus(names.stdout), parseNumstat(counts.stdout));
 }
 
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /** A commit's files, against its first parent (or nothing, for a root commit). */
 export async function commitFiles(cwd: string, sha: string, parents: string[]): Promise<FileChange[]> {
@@ -65,8 +61,13 @@ export function diffArgs(spec: DiffSpec, parent: string | null = null): string[]
   }
 }
 
-/** One file's diff as text, or why it isn't shown. */
-export async function fileDiff(cwd: string, spec: DiffSpec, parent: string | null = null): Promise<DiffResult> {
+/** One file's diff as text, or why it isn't shown; `whole`: however long (the panel's "Show it"). */
+export async function fileDiff(
+  cwd: string,
+  spec: DiffSpec,
+  parent: string | null = null,
+  whole = false,
+): Promise<DiffResult> {
   let args = diffArgs(spec, parent);
   // a stash's untracked files live in its third parent
   if (spec.kind === 'stash') {
@@ -92,19 +93,6 @@ export async function fileDiff(cwd: string, spec: DiffSpec, parent: string | nul
     return { patch: null, reason: 'binary', lines: 0 };
   }
   const count = text.split('\n').length;
-  if (count > MAX_LINES) return { patch: null, reason: 'large', lines: count };
+  if (!whole && count > MAX_LINES) return { patch: null, reason: 'large', lines: count };
   return { patch: text, reason: null, lines: count };
 }
-
-/** The same diff, whole, however long: the panel's "Show anyway". */
-export async function fileDiffWhole(cwd: string, spec: DiffSpec, parent: string | null = null): Promise<DiffResult> {
-  const args = diffArgs(spec, parent);
-  const result = await gitRaw(cwd, [args[0]!, '--no-color', '--no-ext-diff', ...args.slice(1)]);
-  return {
-    patch: result.stdout || null,
-    reason: result.stdout ? null : 'empty',
-    lines: result.stdout.split('\n').length,
-  };
-}
-
-export { EMPTY_TREE };

@@ -216,6 +216,16 @@ describe('status and diffs', () => {
     expect(diff.patch).toBeNull();
   });
 
+  test('a big untracked file in a stash, whole, diffs its third parent', async () => {
+    f.write('big.txt', Array.from({ length: 2500 }, (_, i) => 'line ' + i).join('\n'));
+    sh(f.repo, 'stash', 'push', '-q', '-u', '-m', 'big');
+    const spec = { kind: 'stash', index: 0, path: 'big.txt' } as const;
+    expect((await fileDiff(f.repo, spec)).reason).toBe('large');
+    const whole = await fileDiff(f.repo, spec, null, true);
+    expect(whole.reason).toBeNull();
+    expect(whole.patch).toContain('+line 2499');
+  });
+
   test('a stopped rebase shows as an operation with its conflicts', async () => {
     f.commit('base', { 'x.txt': 'one\n' });
     sh(f.repo, 'checkout', '-q', '-b', 'feat/conflict');

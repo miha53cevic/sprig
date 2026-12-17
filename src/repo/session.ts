@@ -6,7 +6,7 @@
 
 import { realpathSync } from 'node:fs';
 import { onBase, pickedFrom } from '../git/cherry.ts';
-import { changedFiles, commitFiles, fileDiff, fileDiffWhole } from '../git/diff.ts';
+import { changedFiles, commitFiles, fileDiff } from '../git/diff.ts';
 import { layoutLanes } from '../git/lanes.ts';
 import { readCommit, readLog, readMessage, readRange } from '../git/log.ts';
 import * as ops from '../git/ops.ts';
@@ -311,7 +311,7 @@ export class RepoSession {
       const branch = this.branchNamed(spec.branch) ? 'refs/heads/' + spec.branch : 'refs/remotes/' + spec.branch;
       spec = { ...spec, base, branch };
     }
-    return whole ? fileDiffWhole(cwd, spec, parent) : fileDiff(cwd, spec, parent);
+    return fileDiff(cwd, spec, parent, whole);
   }
 
   // ---- writes ----
