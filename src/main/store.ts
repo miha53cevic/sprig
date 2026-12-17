@@ -4,6 +4,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PANE_WIDTHS, type Panes } from '../shared/contract.ts';
 import { writeJson } from './settings.ts';
 
 export interface WindowState {
@@ -26,7 +27,7 @@ interface Stored {
   tabs: (string | null)[];
   active: number;
   window: WindowState | null;
-  panes: { side: number; detail: number; detailOpen: boolean };
+  panes: Panes;
   updateCheckedAt: number | null;
 }
 
@@ -66,8 +67,8 @@ function read(file: string): Stored {
     ? raw.tabs.slice(0, MAX_TABS).filter((tab) => tab === null || typeof tab === 'string')
     : [];
   const panes = (raw.panes ?? {}) as Record<string, unknown>;
-  const clamp = (value: unknown, low: number, high: number, fallback: number) =>
-    finite(value) ? Math.min(high, Math.max(low, value)) : fallback;
+  const width = (value: unknown, { min, max, initial }: { min: number; max: number; initial: number }) =>
+    finite(value) ? Math.min(max, Math.max(min, value)) : initial;
   return {
     recents: strings(raw.recents),
     visits,
@@ -75,8 +76,8 @@ function read(file: string): Stored {
     active: Number.isInteger(raw.active) ? (raw.active as number) : 0,
     window: readWindow(raw.window),
     panes: {
-      side: clamp(panes.side, 170, 420, 230),
-      detail: clamp(panes.detail, 280, 720, 380),
+      side: width(panes.side, PANE_WIDTHS.side),
+      detail: width(panes.detail, PANE_WIDTHS.detail),
       detailOpen: panes.detailOpen !== false,
     },
     updateCheckedAt: finite(raw.updateCheckedAt) ? raw.updateCheckedAt : null,
@@ -145,11 +146,11 @@ export class Store {
     this.save();
   }
 
-  panes(): Stored['panes'] {
+  panes(): Panes {
     return this.stored.panes;
   }
 
-  setPanes(panes: Stored['panes']): void {
+  setPanes(panes: Panes): void {
     this.stored.panes = panes;
     this.save();
   }

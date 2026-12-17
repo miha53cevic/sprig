@@ -6,6 +6,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Bot, Cloud, FolderGit2, GitBranch, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AGENT_EMAIL } from '../../shared/agent.ts';
 import type { Branch, GraphRow, RepoSnapshot } from '../../shared/types.ts';
 import { Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
@@ -17,7 +18,6 @@ import { PrMark } from './Sidebar.tsx';
 const ROW = 30;
 const LANE = 14;
 const PAD = 12;
-const AGENT = /^noreply@anthropic\.com$/i;
 
 const laneX = (lane: number) => PAD + lane * LANE;
 const laneClass = (lane: number) => `lane${lane % 8}`;
@@ -346,7 +346,7 @@ function RefChip({ chip, lane }: { chip: Chip; lane: number }) {
 
 function Avatar({ email, name, login }: { email: string; name: string; login: string | undefined }) {
   const [failed, setFailed] = useState(false);
-  if (AGENT.test(email))
+  if (AGENT_EMAIL.test(email))
     return (
       <span className='avatar'>
         <Bot size={11} />

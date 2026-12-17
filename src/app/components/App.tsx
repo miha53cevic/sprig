@@ -2,6 +2,7 @@
 // toolbar · the bar · sidebar | graph | detail), and what floats over it.
 
 import { useEffect, useRef } from 'react';
+import { PANE_WIDTHS } from '../../shared/contract.ts';
 import { applyTheme } from '../../shared/theme.ts';
 import { Wordmark } from '../../ui/Brand.tsx';
 import { slideIn } from '../../ui/motion.ts';
@@ -100,8 +101,6 @@ const slideInRight = (element: HTMLElement | null) => {
   if (element) holdMessages(() => slideIn(element, 'right'));
 };
 
-const LIMITS = { side: [170, 420], detail: [280, 720] } as const;
-
 /** A pane's edge: drag it to resize (the main process keeps the widths). */
 function Resizer({ edge }: { edge: 'side' | 'detail' }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -111,7 +110,7 @@ function Resizer({ edge }: { edge: 'side' | 'detail' }) {
       className='resizer'
       role='separator'
       aria-orientation='vertical'
-      onDoubleClick={() => setPanes({ [edge]: edge === 'side' ? 230 : 380 })}
+      onDoubleClick={() => setPanes({ [edge]: PANE_WIDTHS[edge].initial })}
       onPointerDown={(event) => {
         const start = event.clientX;
         const width = getState().panes[edge];
@@ -120,7 +119,7 @@ function Resizer({ edge }: { edge: 'side' | 'detail' }) {
         el.classList.add('on');
         const move = (moved: PointerEvent) => {
           const delta = (moved.clientX - start) * (edge === 'side' ? 1 : -1);
-          const [min, max] = LIMITS[edge];
+          const { min, max } = PANE_WIDTHS[edge];
           setPanes({ [edge]: Math.round(Math.min(max, Math.max(min, width + delta))) });
         };
         const up = () => {

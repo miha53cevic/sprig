@@ -230,6 +230,12 @@ export class Core {
     return null;
   }
 
+  /** Opens a repository, or says in the bar why it can't. */
+  private async openOrSay(path: string): Promise<void> {
+    const error = await this.openRepository(path);
+    if (error) this.platform.emit('app:toast', { message: error, error: true });
+  }
+
   // ---- gh ----
 
   async recheckGh(): Promise<void> {
@@ -272,14 +278,10 @@ export class Core {
     'app:state': () => this.state(),
     'app:openFolder': async () => {
       const path = await this.platform.pickFolder();
-      if (!path) return;
-      const error = await this.openRepository(path);
-      if (error) this.platform.emit('app:toast', { message: error, error: true });
+      if (path) await this.openOrSay(path);
     },
     'app:openRecent': async (root) => {
-      if (!this.store.recents().some((recent) => recent.root === root)) return;
-      const error = await this.openRepository(root);
-      if (error) this.platform.emit('app:toast', { message: error, error: true });
+      if (this.store.recents().some((recent) => recent.root === root)) await this.openOrSay(root);
     },
     'app:forgetRecent': (root) => {
       this.store.forget(root);

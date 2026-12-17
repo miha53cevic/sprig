@@ -77,17 +77,13 @@ export function readRepoSettings(raw: unknown): RepoSettings {
   };
 }
 
-/** One change to the app's settings, checked (a page's call). */
-export function patchAppSettings(current: AppSettings, key: string, value: unknown): AppSettings | null {
-  const next = readAppSettings({ ...current, [key]: value });
-  return key in current && JSON.stringify((next as unknown as Record<string, unknown>)[key]) === JSON.stringify(value)
-    ? next
-    : null;
+/** One change, checked (a page's call): the settings with it, or null when `read` doesn't take it as given. */
+function patch<T extends object>(read: (raw: unknown) => T, current: T, key: string, value: unknown): T | null {
+  const next = read({ ...current, [key]: value });
+  return key in current && JSON.stringify(next[key as keyof T]) === JSON.stringify(value) ? next : null;
 }
 
-export function patchRepoSettings(current: RepoSettings, key: string, value: unknown): RepoSettings | null {
-  const next = readRepoSettings({ ...current, [key]: value });
-  return key in current && JSON.stringify((next as unknown as Record<string, unknown>)[key]) === JSON.stringify(value)
-    ? next
-    : null;
-}
+export const patchAppSettings = (current: AppSettings, key: string, value: unknown) =>
+  patch(readAppSettings, current, key, value);
+export const patchRepoSettings = (current: RepoSettings, key: string, value: unknown) =>
+  patch(readRepoSettings, current, key, value);

@@ -6,10 +6,9 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { AGENT_EMAIL } from '../shared/agent.ts';
 import { commitAuthor } from './gh.ts';
 
-/** Claude's commits: the agent's own mark, no lookup */
-export const AGENT_EMAIL = /^noreply@anthropic\.com$/i;
 const NOREPLY = /^(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com$/i;
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 /** How many unknown emails one refresh asks GitHub about */

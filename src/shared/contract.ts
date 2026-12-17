@@ -69,6 +69,12 @@ export interface Panes {
   detailOpen: boolean;
 }
 
+/** Each pane's width: how narrow and wide a drag may make it, and where it starts (and a double-click resets it) */
+export const PANE_WIDTHS = {
+  side: { min: 170, max: 420, initial: 230 },
+  detail: { min: 280, max: 720, initial: 380 },
+} as const;
+
 /** What the app menu asks of the page */
 export type Command = 'settings' | 'toggle-detail' | 'filter' | 'fetch';
 
@@ -186,6 +192,11 @@ const isText = (value: unknown, max = 4096): value is string =>
 const isSha = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{7,64}$/.test(value);
 const isPath = (value: unknown): value is string => isText(value) && !value.split('/').includes('..');
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean';
+/** A branch's name as the page sends it (git checks the rest) */
+const isName = (value: unknown): value is string => isText(value, 250);
+/** Up to 200 of something, each passing `check` */
+const isList = (value: unknown, check: (item: unknown) => boolean): value is string[] =>
+  Array.isArray(value) && value.length <= 200 && value.every(check);
 
 function isSpec(value: unknown): value is DiffSpec {
   if (typeof value !== 'object' || value === null) return false;
@@ -195,7 +206,7 @@ function isSpec(value: unknown): value is DiffSpec {
     case 'commit':
       return isSha(spec.sha);
     case 'branch':
-      return isText(spec.base, 250) && isText(spec.branch, 250);
+      return isName(spec.base) && isName(spec.branch);
     case 'staged':
       return spec.cwd === undefined || isText(spec.cwd);
     case 'unstaged':
@@ -211,7 +222,8 @@ type Parser<C extends Call> = (args: unknown[]) => Args<C> | null;
 
 const none = (): [] => [];
 const tab = ([id]: unknown[]): [number] | null => (isId(id) ? [id] : null);
-const tabName = ([id, name]: unknown[]): [number, string] | null => (isId(id) && isText(name, 250) ? [id, name] : null);
+const tabName = ([id, name]: unknown[]): [number, string] | null => (isId(id) && isName(name) ? [id, name] : null);
+const tabSha = ([id, sha]: unknown[]): [number, string] | null => (isId(id) && isSha(sha) ? [id, sha] : null);
 
 /** One parser per call: the arguments as the call's types, or null to drop it. */
 export const PARSERS: { [C in Call]: Parser<C> } = {
@@ -241,26 +253,26 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
   'repo:snapshot': tab,
   'repo:graph': ([id, limit]) => (isId(id) && isId(limit) && (limit as number) <= 100_000 ? [id, limit] : null),
   'repo:status': ([id, worktree]) => (isId(id) && (worktree === null || isText(worktree)) ? [id, worktree] : null),
-  'repo:commit': ([id, sha]) => (isId(id) && isSha(sha) ? [id, sha] : null),
+  'repo:commit': tabSha,
   'repo:branch': tabName,
-  'repo:stash': ([id, sha]) => (isId(id) && isSha(sha) ? [id, sha] : null),
+  'repo:stash': tabSha,
   'repo:diff': ([id, spec, whole]) => (isId(id) && isSpec(spec) && isBool(whole) ? [id, spec, whole] : null),
   'repo:fetch': tab,
   'repo:fetchBranch': tabName,
   'repo:switch': tabName,
   'repo:create': ([id, name, from, checkout]) =>
-    isId(id) && isText(name, 250) && isText(from, 250) && isBool(checkout) ? [id, name, from, checkout] : null,
-  'repo:rename': ([id, from, to]) => (isId(id) && isText(from, 250) && isText(to, 250) ? [id, from, to] : null),
+    isId(id) && isName(name) && isName(from) && isBool(checkout) ? [id, name, from, checkout] : null,
+  'repo:rename': ([id, from, to]) => (isId(id) && isName(from) && isName(to) ? [id, from, to] : null),
   'repo:deletePreview': tabName,
   'repo:delete': ([id, name, force, alsoRemote]) =>
-    isId(id) && isText(name, 250) && isBool(force) && isBool(alsoRemote) ? [id, name, force, alsoRemote] : null,
+    isId(id) && isName(name) && isBool(force) && isBool(alsoRemote) ? [id, name, force, alsoRemote] : null,
   'repo:pull': ([id, name, mode]) =>
-    isId(id) && isText(name, 250) && (mode === 'ff' || mode === 'rebase' || mode === 'merge') ? [id, name, mode] : null,
+    isId(id) && isName(name) && (mode === 'ff' || mode === 'rebase' || mode === 'merge') ? [id, name, mode] : null,
   'repo:pushPreview': tabName,
-  'repo:push': ([id, name, force]) => (isId(id) && isText(name, 250) && isBool(force) ? [id, name, force] : null),
-  'repo:dropPreview': ([id, a, b]) => (isId(id) && isText(a, 250) && isText(b, 250) ? [id, a, b] : null),
+  'repo:push': ([id, name, force]) => (isId(id) && isName(name) && isBool(force) ? [id, name, force] : null),
+  'repo:dropPreview': ([id, a, b]) => (isId(id) && isName(a) && isName(b) ? [id, a, b] : null),
   'repo:drop': ([id, a, b, kind]) =>
-    isId(id) && isText(a, 250) && isText(b, 250) && (kind === 'rebase' || kind === 'merge' || kind === 'ff')
+    isId(id) && isName(a) && isName(b) && (kind === 'rebase' || kind === 'merge' || kind === 'ff')
       ? [id, a, b, kind]
       : null,
   'repo:operation': ([id, action]) =>
@@ -270,22 +282,10 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
   'repo:branchCleanup': tab,
   'repo:worktreeCleanup': tab,
   'repo:cleanBranches': ([id, names, alsoRemote]) =>
-    isId(id) &&
-    Array.isArray(names) &&
-    names.length <= 200 &&
-    names.every((name) => isText(name, 250)) &&
-    isBool(alsoRemote)
-      ? [id, names as string[], alsoRemote]
-      : null,
+    isId(id) && isList(names, isName) && isBool(alsoRemote) ? [id, names, alsoRemote] : null,
   'repo:cleanWorktrees': ([id, paths, alsoBranches]) =>
-    isId(id) &&
-    Array.isArray(paths) &&
-    paths.length <= 200 &&
-    paths.every((path) => isText(path)) &&
-    isBool(alsoBranches)
-      ? [id, paths as string[], alsoBranches]
-      : null,
-  'repo:dropStash': ([id, sha]) => (isId(id) && isSha(sha) ? [id, sha] : null),
+    isId(id) && isList(paths, (path) => isText(path)) && isBool(alsoBranches) ? [id, paths, alsoBranches] : null,
+  'repo:dropStash': tabSha,
   'repo:clearStashes': tab,
   'repo:undo': ([id, undo]) => (isId(id) && isId(undo) ? [id, undo] : null),
   'repo:openInEditor': ([id, folder, path]) =>

@@ -4,7 +4,7 @@
 // process changes the repository; this holds what it said and what the reader is looking at.
 
 import { create } from 'zustand';
-import type { AppState, DropPreview, Panes } from '../shared/contract.ts';
+import { PANE_WIDTHS, type AppState, type DropPreview, type Panes } from '../shared/contract.ts';
 import type { GraphRow, RepoSnapshot } from '../shared/types.ts';
 
 export type Selection =
@@ -117,7 +117,7 @@ export const useStore = create<State>(() => ({
   working: [],
   note: null,
   hints: false,
-  panes: { side: 230, detail: 380, detailOpen: true },
+  panes: { side: PANE_WIDTHS.side.initial, detail: PANE_WIDTHS.detail.initial, detailOpen: true },
 }));
 
 export const getState = useStore.getState;
