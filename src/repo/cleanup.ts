@@ -2,8 +2,9 @@
 // commits, the commits they'd lose). Never the current branch, a protected one, or the main worktree;
 // anything that could lose work is listed unticked, with what would be lost.
 
+import { worktreeName } from '../shared/paths.ts';
 import { plural } from '../shared/plural.ts';
-import type { BranchCandidate, CleanupPreview, RepoSnapshot, Worktree, WorktreeCandidate } from '../shared/types.ts';
+import type { BranchCandidate, CleanupPreview, RepoSnapshot, WorktreeCandidate } from '../shared/types.ts';
 
 const dirtyWorktree = (snapshot: RepoSnapshot, path: string | null) =>
   path ? (snapshot.worktrees.find((worktree) => worktree.path === path)?.dirty ?? 0) > 0 : false;
@@ -59,7 +60,7 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
     }
     if (!worktree.merged) {
       skipped.push(
-        `${shortPath(snapshot, worktree)}: not merged${worktree.dirty ? `, ${worktree.dirty} changed files` : ''}`,
+        `${worktreeName(snapshot.root, worktree.path)}: not merged${worktree.dirty ? `, ${worktree.dirty} changed files` : ''}`,
       );
       continue;
     }
@@ -82,11 +83,4 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
     });
   }
   return { worktrees, skipped };
-}
-
-/** A worktree's folder as the sidebar shows it: relative inside the repository. */
-export function shortPath(snapshot: Pick<RepoSnapshot, 'root'>, worktree: Pick<Worktree, 'path'>): string {
-  const root = snapshot.root.endsWith('/') ? snapshot.root : snapshot.root + '/';
-  if (worktree.path.startsWith(root)) return worktree.path.slice(root.length);
-  return worktree.path.split('/').at(-1) ?? worktree.path;
 }

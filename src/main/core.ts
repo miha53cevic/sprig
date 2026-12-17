@@ -360,7 +360,7 @@ export class Core {
     'repo:undo': (tab, id) => this.tabSession(tab).undo(id),
     'repo:openInEditor': async (tab, folder, path) => {
       const session = this.tabSession(tab);
-      const cwd = session.knownFolder(folder);
+      const cwd = session.folder(folder);
       if (!cwd) return { ok: false, error: "That folder isn't part of this repository." };
       try {
         await openInEditor(this.settings.get().editor, path ? [cwd, cwd + '/' + path] : [cwd]);
@@ -371,11 +371,11 @@ export class Core {
     },
     'repo:openWorktree': async (tab, path) => {
       const session = this.tabSession(tab);
-      const folder = session.knownFolder(path);
+      const folder = session.folder(path);
       if (folder) await this.openRepository(folder);
     },
     'repo:reveal': (tab, path) => {
-      const folder = this.tabSession(tab).knownFolder(path);
+      const folder = this.tabSession(tab).folder(path);
       if (folder) this.platform.reveal(folder);
     },
     'repo:openPr': (tab, number) => {

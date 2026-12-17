@@ -13,7 +13,7 @@ import * as ops from '../git/ops.ts';
 import { baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
 import { cleanMessage, git, gitRaw } from '../git/run.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../git/stashes.ts';
-import { readOperation, readStatus } from '../git/status.ts';
+import { changedPaths, readOperation, readStatus } from '../git/status.ts';
 import { readWorktrees } from '../git/worktrees.ts';
 import type {
   DeletePreview,
@@ -26,6 +26,7 @@ import type {
 import { plural } from '../shared/plural.ts';
 import type { RepoSettings } from '../shared/settings.ts';
 import type {
+  Branch,
   BranchDetail,
   CleanupPreview,
   CommitDetail,
@@ -37,6 +38,7 @@ import type {
   RepoSnapshot,
   StashDetail,
   StatusDetail,
+  Worktree,
   WorktreeCandidate,
 } from '../shared/types.ts';
 import { branchCandidates, worktreeCandidates } from './cleanup.ts';
@@ -205,7 +207,7 @@ export class RepoSession {
       worktrees,
       stashes,
       tags,
-      uncommitted: new Set([...status.staged, ...status.unstaged].map((file) => file.path)).size,
+      uncommitted: changedPaths(status).length,
       operation,
       fetchedAt: this.fetchedAt,
       fetching: this.fetching,
@@ -229,14 +231,12 @@ export class RepoSession {
 
   // ---- details ----
 
-  /** A worktree's folder, when the page names one this repository has. */
-  private worktreePath(path: string | null): string | null {
-    if (path === null) return this.root;
-    return this.snapshot?.worktrees.find((worktree) => worktree.path === path)?.path ?? null;
+  private worktreeNamed(path: string): Worktree | null {
+    return this.snapshot?.worktrees.find((worktree) => worktree.path === path) ?? null;
   }
 
   async status(worktree: string | null): Promise<StatusDetail> {
-    const cwd = this.worktreePath(worktree);
+    const cwd = this.folder(worktree);
     if (!cwd) return { staged: [], unstaged: [] };
     return readStatus(cwd);
   }
@@ -248,8 +248,20 @@ export class RepoSession {
     return { commit, message: text, files };
   }
 
-  private branchNamed(name: string) {
+  private branchNamed(name: string): Branch | null {
     return this.snapshot?.branches.find((branch) => branch.name === name) ?? null;
+  }
+
+  /** The branch a write names; a throw is the bar's error (write() catches it). */
+  private needBranch(name: string): Branch {
+    const branch = this.branchNamed(name);
+    if (!branch) throw new Error(`There's no branch ${name}.`);
+    return branch;
+  }
+
+  /** A local branch's ref, else origin's */
+  private refOf(name: string): string {
+    return (this.branchNamed(name) ? 'refs/heads/' : 'refs/remotes/') + name;
   }
 
   private refSet(): Set<string> {
@@ -265,7 +277,7 @@ export class RepoSession {
     if (!branch && !remote) return null;
     const baseName = branch?.base ?? this.snapshot?.compareWith ?? 'main';
     const base = baseRef(baseName, this.refSet()) ?? baseName;
-    const ref = branch ? 'refs/heads/' + name : 'refs/remotes/' + name;
+    const ref = this.refOf(name);
     const [commits, picks, files] = await Promise.all([
       readRange(this.root, `${base}..${ref}`),
       onBase(this.root, base, ref),
@@ -301,15 +313,14 @@ export class RepoSession {
     let cwd = this.root;
     let parent: string | null = null;
     if ((spec.kind === 'staged' || spec.kind === 'unstaged') && spec.cwd) {
-      const found = this.worktreePath(spec.cwd);
+      const found = this.folder(spec.cwd);
       if (!found) return { patch: null, reason: 'empty', lines: 0 };
       cwd = found;
     }
     if (spec.kind === 'commit') parent = (await readCommit(this.root, spec.sha))?.parents[0] ?? null;
     if (spec.kind === 'branch') {
       const base = baseRef(spec.base, this.refSet()) ?? spec.base;
-      const branch = this.branchNamed(spec.branch) ? 'refs/heads/' + spec.branch : 'refs/remotes/' + spec.branch;
-      spec = { ...spec, base, branch };
+      spec = { ...spec, base, branch: this.refOf(spec.branch) };
     }
     return fileDiff(cwd, spec, parent, whole);
   }
@@ -428,7 +439,7 @@ export class RepoSession {
 
   rename(from: string, to: string): Promise<WriteResult> {
     return this.write(async () => {
-      if (!this.branchNamed(from)) return { ok: false, error: `There's no branch ${from}.` };
+      this.needBranch(from);
       const undo = await ops.renameBranch(this.root, from, to);
       return this.done(`Renamed ${from} to ${to}`, { label: 'rename', run: undo });
     });
@@ -449,13 +460,11 @@ export class RepoSession {
 
   delete(name: string, force: boolean, alsoRemote: boolean): Promise<WriteResult> {
     return this.write(async () => {
-      const branch = this.branchNamed(name);
-      if (!branch) return { ok: false, error: `There's no branch ${name}.` };
+      const branch = this.needBranch(name);
       if (branch.head) return { ok: false, error: `${name} is checked out here; switch away first.` };
       const undos: (() => Promise<void>)[] = [];
       if (branch.worktree) {
-        const worktree = this.snapshot?.worktrees.find((entry) => entry.path === branch.worktree);
-        if (worktree?.dirty)
+        if (this.hasChanges(branch.worktree))
           return { ok: false, error: `${name} is checked out in ${branch.worktree}, which has changes.` };
         await ops.removeWorktree(this.root, branch.worktree, false);
       }
@@ -471,8 +480,7 @@ export class RepoSession {
 
   pull(name: string, mode: 'ff' | 'rebase' | 'merge'): Promise<WriteResult> {
     return this.write(async () => {
-      const branch = this.branchNamed(name);
-      if (!branch) return { ok: false, error: `There's no branch ${name}.` };
+      const branch = this.needBranch(name);
       if (!branch.upstream) return { ok: false, error: `${name} doesn't track a branch on origin.` };
       if (branch.head || branch.worktree) {
         const cwd = branch.worktree ?? this.root;
@@ -508,8 +516,7 @@ export class RepoSession {
 
   push(name: string, force: boolean): Promise<WriteResult> {
     return this.write(async () => {
-      const branch = this.branchNamed(name);
-      if (!branch) return { ok: false, error: `There's no branch ${name}.` };
+      const branch = this.needBranch(name);
       if (!this.snapshot?.hasOrigin) return { ok: false, error: 'This repository has no origin to push to.' };
       try {
         await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone);
@@ -592,6 +599,12 @@ export class RepoSession {
     };
   }
 
+  /** Whether a folder (this one, or a worktree) has changes not committed */
+  private hasChanges(where: string): boolean {
+    if (where === this.root) return (this.snapshot?.uncommitted ?? 0) > 0;
+    return (this.worktreeNamed(where)?.dirty ?? 0) > 0;
+  }
+
   drop(a: string, b: string, kind: DropKind): Promise<WriteResult> {
     return this.write(async () => {
       const preview = await this.dropPreview(a, b);
@@ -659,20 +672,15 @@ export class RepoSession {
   // ---- worktrees ----
 
   async worktreePreview(path: string): Promise<WorktreeRemovePreview | null> {
-    const worktree = this.snapshot?.worktrees.find((entry) => entry.path === path);
+    const worktree = this.worktreeNamed(path);
     if (!worktree || worktree.main || worktree.current) return null;
-    const dirty = worktree.prunable
-      ? []
-      : await readStatus(path).then(
-          (status) => [...new Set([...status.staged, ...status.unstaged].map((file) => file.path))],
-          () => [],
-        );
+    const dirty = worktree.prunable ? [] : await readStatus(path).then(changedPaths, () => []);
     return { path, branch: worktree.branch, dirty };
   }
 
   removeWorktree(path: string, force: boolean): Promise<WriteResult> {
     return this.write(async () => {
-      const worktree = this.snapshot?.worktrees.find((entry) => entry.path === path);
+      const worktree = this.worktreeNamed(path);
       if (!worktree || worktree.main || worktree.current)
         return { ok: false, error: "That worktree can't be removed here." };
       if (worktree.prunable) await ops.pruneWorktrees(this.root);
@@ -775,8 +783,8 @@ export class RepoSession {
   // ---- checks for the main process ----
 
   /** A folder sprig may hand to the Finder or an editor: the repository, or one of its worktrees. */
-  knownFolder(path: string | null): string | null {
-    return this.worktreePath(path);
+  folder(path: string | null): string | null {
+    return path === null ? this.root : (this.worktreeNamed(path)?.path ?? null);
   }
 
   prUrl(number: number): string | null {

@@ -35,12 +35,7 @@ export function splitPath(path: string): { name: string; folder: string } {
   return slash === -1 ? { name: path, folder: '' } : { name: path.slice(slash + 1), folder: path.slice(0, slash) };
 }
 
-/** A worktree's folder as the sidebar shows it: relative inside the repository, else its last part. */
-export function worktreeName(root: string, path: string): string {
-  const prefix = root.endsWith('/') ? root : root + '/';
-  if (path.startsWith(prefix)) return path.slice(prefix.length);
-  return path.split('/').at(-1) ?? path;
-}
+export { worktreeName } from '../shared/paths.ts';
 
 export function tilde(path: string, home: string | null): string {
   return home && path.startsWith(home + '/') ? '~' + path.slice(home.length) : path;
