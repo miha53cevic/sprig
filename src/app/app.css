@@ -396,7 +396,7 @@
   .ghead,
   .grow-row {
     display: grid;
-    grid-template-columns: var(--lanes-w) minmax(0, 1fr) 130px 80px 70px;
+    grid-template-columns: var(--lanes-w) minmax(0, 1fr) 80px 70px;
     align-items: center;
     padding-right: var(--space-3);
   }
@@ -414,8 +414,9 @@
     padding-left: var(--space-3);
     overflow: hidden;
   }
+  /* a row: Graph's ROW */
   .grow-row {
-    height: 30px;
+    height: 34px;
     font-size: var(--text-sm);
     cursor: default;
     position: absolute;
@@ -437,7 +438,7 @@
     background: var(--selected-bg);
   }
   .grow-row .lanes {
-    height: 30px;
+    height: 34px;
     overflow: visible;
   }
   .grow-row .msg {
@@ -456,19 +457,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .grow-row .au {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--muted);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .grow-row .au span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .grow-row .dt {
     color: var(--muted);
     font-size: var(--text-xs);
@@ -482,24 +470,6 @@
   .grow-row.wip .t {
     color: var(--muted);
     font-style: italic;
-  }
-  .avatar {
-    width: 16px;
-    height: 16px;
-    border-radius: var(--radius-full);
-    flex: none;
-    background: var(--surface-2);
-    color: var(--muted);
-    font-size: 9px;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .avatar img {
-    width: 100%;
-    height: 100%;
   }
   /* a soft pill in its lane's colour; the current branch's filled solid */
   .ref {
@@ -570,7 +540,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 30px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;

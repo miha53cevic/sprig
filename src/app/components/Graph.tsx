@@ -15,9 +15,14 @@ import { ago, plural, short } from '../format.ts';
 import { update, useFront, useStore, type Selection } from '../store.ts';
 import { PrMark } from './Sidebar.tsx';
 
-const ROW = 30;
-const LANE = 14;
-const PAD = 12;
+const ROW = 34;
+/** Lanes far enough apart that neighbouring commits' avatars don't touch */
+const LANE = 26;
+const PAD = 18;
+/** A commit's avatar, ring included */
+const DOT_R = 13;
+/** Between a commit's band and its message, so a chip never sits flush against the band */
+const BAND_GAP = 10;
 
 const laneX = (lane: number) => PAD + lane * LANE;
 const laneClass = (lane: number) => `lane${lane % 8}`;
@@ -64,18 +69,17 @@ function chipsBySha(snapshot: RepoSnapshot): Map<string, Chip[]> {
 /** Widths for the skeleton's messages: ragged, as a log's subjects are */
 const SKELETON_WIDTHS = ['62%', '48%', '71%', '39%', '55%', '66%', '44%', '58%', '35%', '68%', '51%', '42%'];
 
-/** The graph's rows before its first page comes: a lane of dots, and a message, author, date and sha each. */
+/** The graph's rows before its first page comes: a lane of dots, and a message, date and sha each. */
 function GraphRowsSkeleton() {
   return (
     <Pending label='Reading the history' className='flex flex-col'>
       {SKELETON_WIDTHS.map((width, index) => (
         <div key={index} className='grow-row skel'>
           {/* where the first lane's dots are */}
-          <span className='flex pl-[6px]'>
-            <Skeleton size='icon' round className='size-[10px]' />
+          <span className='flex pl-[5px]'>
+            <Skeleton size='icon' round className='size-[26px]' />
           </span>
           <Skeleton width={width} />
-          <Skeleton width='70px' />
           <Skeleton width='44px' />
           <Skeleton width='52px' />
         </div>
@@ -91,7 +95,6 @@ export function GraphSkeleton() {
       <div className='ghead'>
         <span>Graph</span>
         <span>Message</span>
-        <span>Author</span>
         <span>Date</span>
         <span>Commit</span>
       </div>
@@ -148,7 +151,6 @@ export function Graph() {
       <div className='ghead'>
         <span>Graph</span>
         <span>Message</span>
-        <span>Author</span>
         <span>Date</span>
         <span>Commit</span>
       </div>
@@ -177,13 +179,13 @@ export function Graph() {
                       y2={ROW}
                       className={laneClass(headLane)}
                       stroke='var(--tone)'
-                      strokeWidth={2}
+                      strokeWidth={3}
                       strokeDasharray='3 3'
                     />
                     <circle
                       cx={laneX(headLane)}
                       cy={ROW / 2}
-                      r={5}
+                      r={9}
                       className={laneClass(headLane)}
                       fill='var(--bg)'
                       stroke='var(--tone)'
@@ -194,7 +196,6 @@ export function Graph() {
                   <span className='msg'>
                     <span className='t'>Uncommitted changes · {plural(snapshot.uncommitted, 'file')}</span>
                   </span>
-                  <span />
                   <span className='dt'>now</span>
                   <span />
                 </div>
@@ -220,6 +221,7 @@ export function Graph() {
                 }}
               >
                 <Lanes
+                  login={login}
                   row={row}
                   width={width}
                   head={commit.sha === snapshot.headSha}
@@ -232,10 +234,6 @@ export function Graph() {
                   <span className='t' {...tipAttrs(commit.subject, { cut: true })}>
                     {commit.subject}
                   </span>
-                </span>
-                <span className='au'>
-                  <Avatar email={commit.email} name={commit.author} login={login} />
-                  <span>{commit.author}</span>
                 </span>
                 <span className='dt'>{ago(commit.date)}</span>
                 <span className='sha'>{short(commit.sha)}</span>
@@ -265,9 +263,22 @@ function arrowKeys(event: React.KeyboardEvent, rows: GraphRow[], selection: Sele
   if (row) select({ kind: 'commit', sha: row.commit.sha });
 }
 
-/** One row's slice of the lanes: lines from the row above to the middle, from the middle to the row below, and the dot. */
-function Lanes({ row, width, head, wipAbove }: { row: GraphRow; width: number; head: boolean; wipAbove: boolean }) {
+interface LanesProps {
+  row: GraphRow;
+  width: number;
+  head: boolean;
+  wipAbove: boolean;
+  /** The author's GitHub login, for their picture */
+  login: string | undefined;
+}
+
+/**
+ * One row's slice of the lanes: the commit's band, lines from the row above to the middle and from the middle
+ * to the row below, and the commit's dot: its author's avatar, or a small dot for a merge.
+ */
+function Lanes({ row, width, head, wipAbove, login }: LanesProps) {
   const mid = ROW / 2;
+  const x = laneX(row.lane);
   const edge = (from: number, to: number, y1: number, y2: number, key: string) => {
     // a curve takes the outer lane's colour (main's side is the left), so a branch's colour starts
     // right where it leaves main and runs until it joins it again, for forks and merges alike
@@ -276,35 +287,117 @@ function Lanes({ row, width, head, wipAbove }: { row: GraphRow; width: number; h
     const x2 = laneX(to);
     const d =
       x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
-    return <path key={key} d={d} className={laneClass(tone)} stroke='var(--tone)' strokeWidth={2} fill='none' />;
+    return (
+      <path
+        key={key}
+        d={d}
+        className={laneClass(tone)}
+        stroke='var(--tone)'
+        strokeWidth={3}
+        strokeLinecap='round'
+        fill='none'
+      />
+    );
   };
   const merge = row.commit.parents.length > 1;
   return (
     <svg className='lanes' width={width} height={ROW} aria-hidden>
+      {/* the commit's band: a soft strip in its lane's colour, from its dot to just short of the message */}
+      <rect
+        x={x}
+        y={3}
+        width={Math.max(0, width - BAND_GAP - x)}
+        height={ROW - 6}
+        rx={6}
+        className={laneClass(row.lane)}
+        fill='color-mix(in oklab, var(--tone) 16%, transparent)'
+      />
       {row.top.map(([from, to], i) => edge(from, to, 0, mid, 't' + i))}
       {wipAbove && (
         <line
-          x1={laneX(row.lane)}
+          x1={x}
           y1={0}
-          x2={laneX(row.lane)}
+          x2={x}
           y2={mid}
           className={laneClass(row.lane)}
           stroke='var(--tone)'
-          strokeWidth={2}
+          strokeWidth={3}
           strokeDasharray='3 3'
         />
       )}
       {row.bottom.map(([from, to], i) => edge(from, to, mid, ROW, 'b' + i))}
-      <circle
-        cx={laneX(row.lane)}
-        cy={mid}
-        r={head ? 5.5 : merge ? 3.5 : 4.5}
-        className={laneClass(row.lane)}
-        fill={head ? 'var(--bg)' : 'var(--tone)'}
-        stroke='var(--tone)'
-        strokeWidth={head ? 2.5 : 0}
-      />
+      {merge ? (
+        <circle
+          cx={x}
+          cy={mid}
+          r={head ? 6.5 : 5}
+          className={laneClass(row.lane)}
+          fill={head ? 'var(--bg)' : 'var(--tone)'}
+          stroke='var(--tone)'
+          strokeWidth={head ? 3 : 0}
+        />
+      ) : (
+        <AvatarDot x={x} y={mid} lane={row.lane} head={head} commit={row.commit} login={login} />
+      )}
     </svg>
+  );
+}
+
+interface AvatarDotProps {
+  x: number;
+  y: number;
+  lane: number;
+  head: boolean;
+  commit: GraphRow['commit'];
+  login: string | undefined;
+}
+
+/**
+ * A commit's dot: its author's GitHub picture in a thick ring of its lane's colour, or their initials (or the
+ * agent's mark) on that colour. The name is its tooltip, since the graph has no author column.
+ */
+function AvatarDot({ x, y, lane, head, commit, login }: AvatarDotProps) {
+  const [failed, setFailed] = useState(false);
+  const agent = AGENT_EMAIL.test(commit.email);
+  const picture = !agent && login && !failed;
+  const initials = commit.author
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  // the login only when it says more than the name
+  const tip =
+    login && login.toLowerCase() !== commit.author.toLowerCase() ? `${commit.author} · @${login}` : commit.author;
+  const inner = DOT_R - 3;
+  const clip = `dot-${commit.sha}`;
+  return (
+    <g className={laneClass(lane)} {...tipAttrs(tip)}>
+      {head && <circle cx={x} cy={y} r={DOT_R + 3} fill='var(--bg)' stroke='var(--tone)' strokeWidth={1.5} />}
+      <circle cx={x} cy={y} r={DOT_R} fill='var(--tone)' />
+      {picture ? (
+        <>
+          <clipPath id={clip}>
+            <circle cx={x} cy={y} r={inner} />
+          </clipPath>
+          <image
+            href={`sprig-app://avatar/${encodeURIComponent(login)}`}
+            x={x - inner}
+            y={y - inner}
+            width={inner * 2}
+            height={inner * 2}
+            clipPath={`url(#${clip})`}
+            onError={() => setFailed(true)}
+          />
+        </>
+      ) : agent ? (
+        <Bot x={x - 7.5} y={y - 7.5} width={15} height={15} color='var(--bg)' strokeWidth={2.25} />
+      ) : (
+        <text x={x} y={y} dy='0.36em' textAnchor='middle' fontSize={10} fontWeight={700} fill='var(--bg)'>
+          {initials}
+        </text>
+      )}
+    </g>
   );
 }
 
@@ -342,27 +435,4 @@ function RefChip({ chip, lane }: { chip: Chip; lane: number }) {
       {chip.branch?.pr && <PrMark pr={chip.branch.pr} stacked={chip.branch.state === 'stacked'} />}
     </span>
   );
-}
-
-function Avatar({ email, name, login }: { email: string; name: string; login: string | undefined }) {
-  const [failed, setFailed] = useState(false);
-  if (AGENT_EMAIL.test(email))
-    return (
-      <span className='avatar'>
-        <Bot size={11} />
-      </span>
-    );
-  if (login && !failed)
-    return (
-      <span className='avatar'>
-        <img src={`sprig-app://avatar/${encodeURIComponent(login)}`} alt='' onError={() => setFailed(true)} />
-      </span>
-    );
-  const initials = name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-  return <span className='avatar'>{initials}</span>;
 }
