@@ -1,4 +1,4 @@
-![](src/icons/icon.svg)
+![](src/icons/icon.ico)
 
 # sprig
 
