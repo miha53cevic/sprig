@@ -241,7 +241,7 @@ function BranchPanel({ name }: { name: string }) {
   } = useLoad<BranchDetail | null>((tab) => call('repo:branch', tab, name), [name]);
   // the branch before stays on screen until this one's detail is read
   const shown = !current && detail ? detail.name : name;
-  const branch = snapshot?.branches.find((entry) => entry.name === shown && !entry.remote);
+  const branch = snapshot?.branches.find((entry) => entry.name === shown);
   if (!branch) return <Gone what='branch' />;
   // the row already says the rest (upstream, PR, worktree, gone?): the panel adds only how far it is from its base
   const base = detail ? detail.base.replace(/^origin\//, '') : '';

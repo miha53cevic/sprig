@@ -61,7 +61,7 @@ export function parseNumstat(out: string): Map<string, [number | null, number | 
   return counts;
 }
 
-function withCounts(files: FileChange[], counts: Map<string, [number | null, number | null]>): FileChange[] {
+export function withCounts(files: FileChange[], counts: Map<string, [number | null, number | null]>): FileChange[] {
   return files.map((file) => {
     const count = counts.get(file.path);
     return count ? { ...file, add: count[0], del: count[1] } : file;
@@ -92,13 +92,17 @@ export async function readStatus(cwd: string): Promise<StatusDetail> {
   };
 }
 
+/** The paths left uncommitted: a file both staged and not counts once. */
+export const changedPaths = (status: StatusDetail): string[] => [
+  ...new Set([...status.staged, ...status.unstaged].map((file) => file.path)),
+];
+
 /** How many files are left uncommitted in a folder; null when the folder is gone. */
 export async function dirtyCount(cwd: string): Promise<number | null> {
   if (!existsSync(cwd)) return null;
   const result = await gitRaw(cwd, ['status', '--porcelain=v2', '-z', '--untracked-files=normal']);
   if (result.code !== 0) return null;
-  const { staged, unstaged } = parseStatus(result.stdout);
-  return new Set([...staged, ...unstaged].map((file) => file.path)).size;
+  return changedPaths(parseStatus(result.stdout)).length;
 }
 
 const readText = (file: string) => {

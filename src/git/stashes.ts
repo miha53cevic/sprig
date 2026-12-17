@@ -2,14 +2,12 @@
 // commit stays in git until it's collected, so Undo stores it back (`git stash store`).
 
 import type { FileChange, Stash } from '../shared/types.ts';
-import { changedFiles } from './diff.ts';
-import { gitRaw, gitWrite, splitZ } from './run.ts';
-
-const SEP = '\x1f';
+import { changedFiles, EMPTY_TREE } from './diff.ts';
+import { gitRaw, gitWrite, records, SEP } from './run.ts';
 
 export function parseStashes(out: string): Stash[] {
-  return splitZ(out).flatMap((record) => {
-    const [selector, sha, date, message] = record.replace(/^\n/, '').split(SEP);
+  return records(out).flatMap((record) => {
+    const [selector, sha, date, message] = record.split(SEP);
     const index = Number(/^stash@\{(\d+)\}$/.exec(selector ?? '')?.[1]);
     if (!Number.isInteger(index) || !sha) return [];
     // git writes "WIP on <branch>: …" or "On <branch>: …"
@@ -29,7 +27,7 @@ export async function stashFiles(root: string, index: number): Promise<FileChang
   const tracked = await changedFiles(root, [ref + '^1', ref]);
   const third = await gitRaw(root, ['rev-parse', '--verify', '--quiet', ref + '^3']);
   if (third.code !== 0) return tracked;
-  const untracked = await changedFiles(root, ['4b825dc642cb6eb9a060e54bf8d69288fbee4904', ref + '^3']);
+  const untracked = await changedFiles(root, [EMPTY_TREE, ref + '^3']);
   return [...tracked, ...untracked.map((file) => ({ ...file, status: '?' as const }))];
 }
 

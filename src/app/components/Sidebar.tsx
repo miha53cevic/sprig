@@ -64,15 +64,12 @@ export function Sidebar() {
   const matches = (name: string) => !query || name.toLowerCase().includes(query);
   const local = snapshot.branches.filter(
     (branch) =>
-      !branch.remote &&
       matches(branch.name) &&
       (filter === 'all' || (filter === 'open' ? branch.state === 'open' : branch.state !== 'open')),
   );
   const remotes =
     filter === 'merged' ? [] : snapshot.remotes.filter((remote) => remote.notLocal && matches(remote.name));
-  const cleanable = snapshot.branches.filter(
-    (branch) => !branch.remote && !branch.protected && !branch.head && branch.state !== 'open',
-  );
+  const cleanable = snapshot.branches.filter((branch) => !branch.protected && !branch.head && branch.state !== 'open');
   const worktreesCleanable = snapshot.worktrees.filter(
     (tree) => !tree.main && !tree.current && (tree.merged || tree.prunable),
   );

@@ -159,7 +159,7 @@ function NewBranch({ from, label }: { from: string; label: string }) {
   const { active, snapshot } = useFront();
   const [name, setName] = useState('');
   const [checkout, setCheckout] = useState(true);
-  const taken = !!snapshot?.branches.some((branch) => !branch.remote && branch.name === name.trim());
+  const taken = !!snapshot?.branches.some((branch) => branch.name === name.trim());
   const valid = isValidBranchName(name.trim()) && !taken;
   const create = () => {
     if (!valid || active === null) return;
@@ -214,8 +214,8 @@ function NewBranch({ from, label }: { from: string; label: string }) {
 function Rename({ name: old }: { name: string }) {
   const { active, snapshot } = useFront();
   const [name, setName] = useState(old);
-  const branch = snapshot?.branches.find((entry) => !entry.remote && entry.name === old);
-  const taken = !!snapshot?.branches.some((entry) => !entry.remote && entry.name === name.trim() && entry.name !== old);
+  const branch = snapshot?.branches.find((entry) => entry.name === old);
+  const taken = !!snapshot?.branches.some((entry) => entry.name === name.trim() && entry.name !== old);
   const valid = isValidBranchName(name.trim()) && !taken && name.trim() !== old;
   const rename = () => {
     if (!valid || active === null) return;
@@ -317,7 +317,7 @@ function Drop({ ask }: { ask: Extract<Ask, { kind: 'drop' }> }) {
 
 function Diverged({ name }: { name: string }) {
   const { snapshot } = useFront();
-  const branch = snapshot?.branches.find((entry) => !entry.remote && entry.name === name);
+  const branch = snapshot?.branches.find((entry) => entry.name === name);
   const upstream = branch?.upstream ?? 'origin';
   return (
     <div className='say-row' data-part='diverged'>

@@ -143,6 +143,9 @@ export async function gitWrite(cwd: string, args: string[], options: RunOptions 
   return result.stdout;
 }
 
+/** The field separator in sprig's --format strings */
+export const SEP = '\x1f';
+
 /** NUL-separated records, without the empty one after the last NUL. */
 export const splitZ = (text: string): string[] => {
   const parts = text.split('\0');
@@ -150,7 +153,11 @@ export const splitZ = (text: string): string[] => {
   return parts;
 };
 
+/** NUL-separated records of a --format, each without the newline git puts before it, none empty. */
+export const records = (text: string): string[] =>
+  splitZ(text)
+    .map((record) => record.replace(/^\n/, ''))
+    .filter(Boolean);
+
 /** Lines, without a trailing empty one. */
 export const lines = (text: string): string[] => text.split('\n').filter((line) => line !== '');
-
-export { isValidBranchName } from '../shared/branchName.ts';

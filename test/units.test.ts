@@ -42,7 +42,6 @@ test('lanes: a line keeps its column, a merge joins, a freed column is reused', 
 
 const branch = (name: string, extra: Partial<Branch> = {}): Branch => ({
   name,
-  remote: false,
   sha: 's',
   date: 0,
   subject: '',

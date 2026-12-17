@@ -5,9 +5,7 @@
 // origin twin was deleted with no proof of a merge is "gone". git ≥ 2.38.
 
 import type { Branch, BranchState, Pr, RemoteBranch, Tag } from '../shared/types.ts';
-import { git, gitRaw, lines, splitZ } from './run.ts';
-
-const SEP = '\x1f';
+import { git, gitRaw, lines, records, SEP } from './run.ts';
 
 interface RawRef {
   ref: string;
@@ -32,31 +30,26 @@ export async function readRefs(root: string): Promise<RawRef[]> {
     '%(contents:subject)',
   ].join(SEP);
   const out = await git(root, ['for-each-ref', '--format=' + format + '%00', 'refs/heads', 'refs/remotes']);
-  return splitZ(out)
-    .map((record) => record.replace(/^\n/, ''))
-    .filter(Boolean)
-    .map((record) => {
-      const [ref, sha, upstream, track, head, worktree, date, subject] = record.split(SEP);
-      return {
-        ref: ref ?? '',
-        sha: sha ?? '',
-        upstream: upstream ?? '',
-        track: track ?? '',
-        head: head === '*',
-        worktree: worktree ?? '',
-        date: Number(date) || 0,
-        subject: subject ?? '',
-      };
-    });
+  return records(out).map((record) => {
+    const [ref, sha, upstream, track, head, worktree, date, subject] = record.split(SEP);
+    return {
+      ref: ref ?? '',
+      sha: sha ?? '',
+      upstream: upstream ?? '',
+      track: track ?? '',
+      head: head === '*',
+      worktree: worktree ?? '',
+      date: Number(date) || 0,
+      subject: subject ?? '',
+    };
+  });
 }
 
 /** The tags, each at its commit: `*objectname` peels an annotated tag, and is empty for a lightweight one. */
 export async function readTags(root: string): Promise<Tag[]> {
   const format = ['%(refname:strip=2)', '%(objectname)', '%(*objectname)'].join(SEP);
   const out = await git(root, ['for-each-ref', '--format=' + format + '%00', 'refs/tags']);
-  return splitZ(out)
-    .map((record) => record.replace(/^\n/, ''))
-    .filter(Boolean)
+  return records(out)
     .map((record) => {
       const [name, sha, peeled] = record.split(SEP);
       return { name: name ?? '', sha: peeled || sha || '' };
@@ -145,7 +138,7 @@ export async function readBranches(
   root: string,
   inputs: BranchInputs,
   raw?: RawRef[],
-): Promise<{ branches: Branch[]; remotes: RemoteBranch[]; refs: Set<string> }> {
+): Promise<{ branches: Branch[]; remotes: RemoteBranch[] }> {
   const all = raw ?? (await readRefs(root));
   const refs = new Set(all.map((ref) => ref.ref));
   const locals = all.filter((ref) => ref.ref.startsWith('refs/heads/'));
@@ -182,7 +175,6 @@ export async function readBranches(
           });
       return {
         name,
-        remote: false,
         sha: ref.sha,
         date: ref.date,
         subject: ref.subject,
@@ -213,5 +205,5 @@ export async function readBranches(
 
   // newest first, and not the current one first: a checkout moves nothing
   branches.sort((one, other) => other.date - one.date || one.name.localeCompare(other.name));
-  return { branches, remotes, refs };
+  return { branches, remotes };
 }

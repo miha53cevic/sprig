@@ -2,13 +2,11 @@
 // topological order (a commit before its parents), as many as the page asked for.
 
 import type { Commit } from '../shared/types.ts';
-import { git, gitRaw, splitZ } from './run.ts';
-
-const SEP = '\x1f';
+import { git, gitRaw, records, SEP } from './run.ts';
 const FORMAT = ['%H', '%P', '%an', '%ae', '%at', '%s'].join(SEP);
 
 export function parseCommit(record: string): Commit | null {
-  const [sha, parents, author, email, date, subject] = record.replace(/^\n/, '').split(SEP);
+  const [sha, parents, author, email, date, subject] = record.split(SEP);
   if (!sha || !/^[0-9a-f]{40,64}$/.test(sha)) return null;
   return {
     sha,
@@ -36,13 +34,13 @@ export async function readLog(root: string, limit: number): Promise<Commit[]> {
   ]);
   // a repository with no commits yet has no history to show
   if (result.code !== 0) return [];
-  return splitZ(result.stdout).flatMap((record) => parseCommit(record) ?? []);
+  return records(result.stdout).flatMap((record) => parseCommit(record) ?? []);
 }
 
 /** Commits in `range` (`base..branch`), newest first. */
 export async function readRange(root: string, range: string, limit = 500): Promise<Commit[]> {
   const out = await git(root, ['log', '-z', '--format=' + FORMAT, '-n', String(limit), range, '--']);
-  return splitZ(out).flatMap((record) => parseCommit(record) ?? []);
+  return records(out).flatMap((record) => parseCommit(record) ?? []);
 }
 
 /** One commit's whole message. */
@@ -53,5 +51,5 @@ export async function readMessage(root: string, sha: string): Promise<string> {
 /** One commit. */
 export async function readCommit(root: string, sha: string): Promise<Commit | null> {
   const result = await gitRaw(root, ['show', '-s', '-z', '--format=' + FORMAT, sha, '--']);
-  return result.code === 0 ? parseCommit(splitZ(result.stdout)[0] ?? '') : null;
+  return result.code === 0 ? parseCommit(records(result.stdout)[0] ?? '') : null;
 }

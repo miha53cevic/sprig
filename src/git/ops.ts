@@ -3,7 +3,9 @@
 // (the caller finds where a branch is checked out) and returns what Undo needs, when there is an undo.
 // Branch names are checked before they reach git, and come after `--` where git allows it.
 
-import { git, gitRaw, gitWrite, isValidBranchName, lines } from './run.ts';
+import { isValidBranchName } from '../shared/branchName.ts';
+import { aheadBehind } from './refs.ts';
+import { git, gitRaw, gitWrite, lines } from './run.ts';
 
 /** What puts a write back: run by the session's undo list while the bar offers it. */
 export type Undo = () => Promise<void>;
@@ -15,6 +17,21 @@ function checkName(name: string): void {
 export async function revParse(cwd: string, ref: string): Promise<string | null> {
   const result = await gitRaw(cwd, ['rev-parse', '--verify', '--quiet', ref + '^{commit}']);
   return result.code === 0 ? result.stdout.trim() : null;
+}
+
+/** Runs a write that moves `ref` (checked out in `cwd`, or about to be); Undo resets it back (--keep). */
+async function resetUndo(cwd: string, ref: string, run: () => Promise<unknown>): Promise<Undo> {
+  const before = await revParse(cwd, ref);
+  await run();
+  return async () => {
+    if (before) await gitWrite(cwd, ['reset', '--keep', before]);
+  };
+}
+
+/** `%h %s` of up to 50 commits in `revs`; none when git can't say. */
+async function oneLines(cwd: string, revs: string[]): Promise<string[]> {
+  const result = await gitRaw(cwd, ['log', '--format=%h %s', '-n', '50', ...revs, '--']);
+  return result.code === 0 ? lines(result.stdout) : [];
 }
 
 export async function refExists(cwd: string, ref: string): Promise<boolean> {
@@ -69,17 +86,7 @@ export async function renameBranch(cwd: string, from: string, to: string): Promi
 /** The commits a delete would lose: on the branch, and on no other branch, local or remote. */
 export async function unmergedCommits(cwd: string, name: string): Promise<string[]> {
   checkName(name);
-  const result = await gitRaw(cwd, [
-    'log',
-    '--format=%h %s',
-    '-n',
-    '50',
-    'refs/heads/' + name,
-    '--not',
-    ...(await otherRefs(cwd, 'refs/heads/' + name)),
-    '--',
-  ]);
-  return result.code === 0 ? lines(result.stdout) : [];
+  return oneLines(cwd, ['refs/heads/' + name, '--not', ...(await otherRefs(cwd, 'refs/heads/' + name))]);
 }
 
 async function otherRefs(cwd: string, except: string): Promise<string[]> {
@@ -127,20 +134,14 @@ export async function fetchBranch(cwd: string, branch: string): Promise<void> {
 
 /** The current branch: fetch, then fast-forward only. Diverged: `mode` says rebase or merge. */
 export async function pullCurrent(cwd: string, mode: 'ff' | 'rebase' | 'merge'): Promise<Undo> {
-  const before = await revParse(cwd, 'HEAD');
   const flag = mode === 'ff' ? '--ff-only' : mode === 'rebase' ? '--rebase' : '--no-rebase';
-  await gitWrite(cwd, ['pull', '--quiet', flag], { timeout: 180_000 });
-  return async () => {
-    if (before) await gitWrite(cwd, ['reset', '--keep', before]);
-  };
+  return resetUndo(cwd, 'HEAD', () => gitWrite(cwd, ['pull', '--quiet', flag], { timeout: 180_000 }));
 }
 
 /** Whether the current branch and its upstream have each moved: Pull then asks rebase or merge. */
 export async function hasDiverged(cwd: string): Promise<boolean> {
-  const result = await gitRaw(cwd, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}']);
-  if (result.code !== 0) return false;
-  const [ahead, behind] = result.stdout.trim().split(/\s+/).map(Number);
-  return (ahead ?? 0) > 0 && (behind ?? 0) > 0;
+  const [ahead, behind] = await aheadBehind(cwd, '@{upstream}', 'HEAD');
+  return ahead > 0 && behind > 0;
 }
 
 /** A branch that isn't checked out, fast-forwarded to origin's (refuses anything else). */
@@ -165,35 +166,19 @@ export async function push(cwd: string, branch: string, force: boolean, setUpstr
 /** What a force push would take off origin: its commits the local branch doesn't have. */
 export async function lostOnForcePush(cwd: string, branch: string): Promise<string[]> {
   checkName(branch);
-  const result = await gitRaw(cwd, [
-    'log',
-    '--format=%h %s',
-    '-n',
-    '50',
-    `refs/heads/${branch}..refs/remotes/origin/${branch}`,
-    '--',
-  ]);
-  return result.code === 0 ? lines(result.stdout) : [];
+  return oneLines(cwd, [`refs/heads/${branch}..refs/remotes/origin/${branch}`]);
 }
 
 /** Rebases `branch` onto `onto` in `cwd`, where it is (or will be) checked out. Undo resets it back. */
 export async function rebase(cwd: string, branch: string, onto: string, checkedOutHere: boolean): Promise<Undo> {
   checkName(branch);
-  const before = await revParse(cwd, 'refs/heads/' + branch);
   const args = checkedOutHere ? ['rebase', '--update-refs', onto] : ['rebase', '--update-refs', onto, branch];
-  await gitWrite(cwd, args, { timeout: 300_000 });
-  return async () => {
-    if (before) await gitWrite(cwd, ['reset', '--keep', before]);
-  };
+  return resetUndo(cwd, 'refs/heads/' + branch, () => gitWrite(cwd, args, { timeout: 300_000 }));
 }
 
 /** Merges `from` into the branch checked out in `cwd` (a merge commit). */
 export async function merge(cwd: string, from: string): Promise<Undo> {
-  const before = await revParse(cwd, 'HEAD');
-  await gitWrite(cwd, ['merge', '--no-ff', '--no-edit', from], { timeout: 300_000 });
-  return async () => {
-    if (before) await gitWrite(cwd, ['reset', '--keep', before]);
-  };
+  return resetUndo(cwd, 'HEAD', () => gitWrite(cwd, ['merge', '--no-ff', '--no-edit', from], { timeout: 300_000 }));
 }
 
 /** Whether `target` can be fast-forwarded to `to` (target is an ancestor of to). */

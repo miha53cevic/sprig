@@ -22,9 +22,8 @@ export interface Pr {
 export type BranchState = 'merged' | 'stacked' | 'gone' | 'open';
 
 export interface Branch {
-  /** refs/heads/<name> or refs/remotes/<remote>/<name>, shortened: `feat/x`, `origin/feat/x` */
+  /** refs/heads/<name>, shortened: `feat/x` (origin's are RemoteBranch) */
   name: string;
-  remote: boolean;
   sha: string;
   /** Commit time (s) */
   date: number;

@@ -21,7 +21,7 @@ export function Toolbar() {
   const pulling = useBusy('pull:' + headName);
   const pushing = useBusy('push:' + headName);
   if (!snapshot) return null;
-  const head = snapshot.branches.find((branch) => !branch.remote && branch.head) ?? null;
+  const head = snapshot.branches.find((branch) => branch.head) ?? null;
   const behind = head?.upstream ? head.behind : 0;
   // a branch origin doesn't have yet: Push publishes it
   const publish = !!head && !head.upstream && snapshot.hasOrigin;

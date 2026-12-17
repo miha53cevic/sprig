@@ -76,7 +76,7 @@ function Row({ label, hint, children }: { label: string; hint?: React.ReactNode;
 /** This repository's local branches, for the chip fields' suggestions; none on Start. */
 function useLocals(): string[] {
   const { snapshot } = useFront();
-  return snapshot?.branches.filter((branch) => !branch.remote).map((branch) => branch.name) ?? [];
+  return snapshot?.branches.map((branch) => branch.name) ?? [];
 }
 
 function General({ app }: { app: AppState }) {

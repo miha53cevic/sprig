@@ -39,7 +39,7 @@ function Items({ menu }: { menu: Menu }): ReactNode {
   if (!snapshot || active === null) return null;
   const target = menu.target;
   if (target.kind === 'branch') {
-    const branch = snapshot.branches.find((entry) => entry.name === target.name && !entry.remote);
+    const branch = snapshot.branches.find((entry) => entry.name === target.name);
     if (!branch) return null;
     const ahead = branch.upstream ? branch.ahead : branch.aheadBase;
     return (

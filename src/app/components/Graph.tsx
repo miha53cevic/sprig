@@ -44,7 +44,6 @@ function chipsBySha(snapshot: RepoSnapshot): Map<string, Chip[]> {
   };
   const localAt = new Set<string>();
   for (const branch of snapshot.branches) {
-    if (branch.remote) continue;
     localAt.add(branch.name + '@' + branch.sha);
     const counts = branch.upstream
       ? [branch.ahead && `↑${branch.ahead}`, branch.behind && `↓${branch.behind}`].filter(Boolean).join(' ')

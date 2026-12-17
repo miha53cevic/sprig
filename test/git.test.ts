@@ -19,7 +19,7 @@ import {
   unmergedCommits,
 } from '../src/git/ops.ts';
 import { branchState, defaultBranch, readBranches, readTags } from '../src/git/refs.ts';
-import { isValidBranchName } from '../src/git/run.ts';
+import { isValidBranchName } from '../src/shared/branchName.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../src/git/stashes.ts';
 import { readOperation, readStatus } from '../src/git/status.ts';
 import { readWorktrees } from '../src/git/worktrees.ts';
