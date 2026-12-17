@@ -50,7 +50,7 @@ export function Toolbar() {
               : 'Nothing to push'
         }
       >
-        <ArrowUp size={14} /> {publish ? 'Publish' : 'Push'} <span className='n'>{ahead}</span>
+        <ArrowUp size={14} /> {publish ? 'Publish' : 'Push'} {!publish && <span className='n'>{ahead}</span>}
       </Button>
       <Button
         size='sm'

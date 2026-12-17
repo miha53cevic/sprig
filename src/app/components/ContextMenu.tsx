@@ -60,7 +60,12 @@ function Items({ menu }: { menu: Menu }): ReactNode {
         >
           Pull
         </MenuItem>
-        <MenuItem icon={<ArrowUp size={14} />} hint={ahead} disabled={!can} onSelect={() => void push(branch.name)}>
+        <MenuItem
+          icon={<ArrowUp size={14} />}
+          hint={publish ? undefined : ahead}
+          disabled={!can}
+          onSelect={() => void push(branch.name)}
+        >
           {publish ? 'Publish' : 'Push'}
         </MenuItem>
         <MenuSeparator />
