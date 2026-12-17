@@ -425,7 +425,7 @@ function Result() {
           Undo <Kbd size='sm' combo='⌘Z' />
         </Button>
       )}
-      <IconButton label='Dismiss' size='sm' onClick={() => dismiss(note.id)}>
+      <IconButton label='Dismiss' tip={false} size='sm' onClick={() => dismiss(note.id)}>
         <X size={13} />
       </IconButton>
     </div>

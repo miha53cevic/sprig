@@ -41,7 +41,7 @@ export function Start() {
                 className='x'
                 size='sm'
                 label='Remove from Recent'
-                {...tipAttrs('Remove from Recent')}
+                tip={false}
                 onClick={(event) => {
                   event.stopPropagation();
                   void call('app:forgetRecent', recent.root);

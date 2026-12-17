@@ -69,6 +69,7 @@ export function Tab({
       size='sm'
       className={TAB_BUTTON}
       data-part='tab-close'
+      tip={false}
       label={closeLabel ?? 'Close'}
       onClick={(event) => {
         event.stopPropagation();

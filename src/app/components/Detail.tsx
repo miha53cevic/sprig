@@ -126,7 +126,14 @@ function Head({ title, children, actions }: { title: ReactNode; children?: React
       <div className='top'>
         <span className='title'>{title}</span>
         {actions}
-        <IconButton label='Close' shortcut='⌘I' size='sm' tipSide='end' onClick={() => (select(null), toggleDetail())}>
+        <IconButton
+          label='Close'
+          tip={false}
+          shortcut='⌘I'
+          size='sm'
+          tipSide='end'
+          onClick={() => (select(null), toggleDetail())}
+        >
           <X size={14} />
         </IconButton>
       </div>
@@ -269,7 +276,7 @@ function CommitView({ commit, detail, stale, held, onDrawn }: ViewProps<CommitDe
       <Head
         title={commit.subject}
         actions={
-          <IconButton label='Copy sha' size='sm' onClick={() => void call('app:copy', commit.sha)}>
+          <IconButton label='Copy sha' tip={false} size='sm' onClick={() => void call('app:copy', commit.sha)}>
             <Copy size={14} />
           </IconButton>
         }
@@ -330,6 +337,7 @@ function BranchPanel({ name }: { name: string }) {
             {branch.pr && <PrMark pr={branch.pr} stacked={branch.state === 'stacked'} />}
             <IconButton
               label='Delete branch…'
+              tip={false}
               size='sm'
               disabled={branch.head}
               onClick={() => void askDelete(branch.name)}
@@ -449,6 +457,7 @@ function WorktreePanel({ path }: { path: string }) {
             </IconButton>
             <IconButton
               label='Remove worktree…'
+              tip={false}
               size='sm'
               disabled={tree.main || tree.current}
               onClick={() => void askRemoveWorktree(tree.path)}
@@ -511,7 +520,7 @@ function StashView({ stash, detail, stale, held, onDrawn }: ViewProps<StashDetai
       <Head
         title={stash.message}
         actions={
-          <IconButton label='Drop stash…' size='sm' onClick={() => askDropStash(stash.sha)}>
+          <IconButton label='Drop stash…' tip={false} size='sm' onClick={() => askDropStash(stash.sha)}>
             <Trash2 size={14} className='text-danger' />
           </IconButton>
         }

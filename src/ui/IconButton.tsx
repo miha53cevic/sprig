@@ -4,8 +4,10 @@ import { Spinner } from './Spinner.tsx';
 import { tipAttrs } from './Tip.tsx';
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** What it does: its accessible name and its tooltip */
+  /** What it does: its accessible name, and its tooltip unless `tip` is false */
   label: string;
+  /** false: the icon says it (✕, a trash can), so the tooltip shows only the key, or nothing without one */
+  tip?: boolean;
   /** Its key, which the tooltip teaches */
   shortcut?: string;
   /** Which edge the tooltip lines up with: end (the default), start for a control on the left */
@@ -16,9 +18,10 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   busy?: boolean;
 }
 
-/** A button that is only an icon: a tooltip says what it does, and its key when it has one. */
+/** A button that is only an icon: a tooltip says what it does (unless the icon does), and its key when it has one. */
 export function IconButton({
   label,
+  tip = true,
   shortcut,
   tipSide = 'end',
   size = 'md',
@@ -30,7 +33,7 @@ export function IconButton({
   return (
     <button
       data-part='icon-btn'
-      {...tipAttrs(label, { shortcut, side: tipSide })}
+      {...tipAttrs(tip && label, { shortcut, side: tipSide })}
       {...props}
       data-size={size}
       disabled={props.disabled || busy}
