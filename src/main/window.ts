@@ -41,6 +41,8 @@ function onScreen(state: WindowState | null): WindowState | null {
 export class AppWindow {
   readonly win: BrowserWindow;
   readonly core: Core;
+  /** The smoke run only: a call waits for its promise before it runs, so its loading state can be photographed */
+  readonly held = new Map<Call, Promise<void>>();
 
   constructor(distDir: string, settings: Settings, store: Store, updater: Updater | null, version: string) {
     const saved = onScreen(store.window());
@@ -87,6 +89,7 @@ export class AppWindow {
         }
         const parsed = (PARSERS[call] as (args: unknown[]) => unknown[] | null)(raw);
         if (!parsed) throw new Error('bad arguments for ' + call);
+        await this.held.get(call as Call);
         const handler = this.core.handlers[call as Call] as (...args: unknown[]) => unknown;
         return handler(...parsed);
       });

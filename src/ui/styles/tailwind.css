@@ -121,3 +121,14 @@
     border-color var(--motion),
     color var(--motion);
 }
+/* a button's: its colors, and a small give under the press */
+@utility motion-press {
+  transition:
+    background var(--motion),
+    border-color var(--motion),
+    color var(--motion),
+    scale var(--motion);
+  &:not(:disabled):active {
+    scale: 0.96;
+  }
+}

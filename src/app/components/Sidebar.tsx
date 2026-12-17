@@ -20,6 +20,7 @@ import { useState, type DragEvent } from 'react';
 import type { Branch, Pr, Worktree } from '../../shared/types.ts';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
+import { Skeleton } from '../../ui/Skeleton.tsx';
 import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askClearStashes, dropOn, openBranchMenu, select, switchTo } from '../actions.ts';
@@ -28,6 +29,29 @@ import { ago, plural, worktreeName } from '../format.ts';
 import { update, useFront, useStore, type Filter } from '../store.ts';
 
 const DRAG_TYPE = 'application/x-sprig-branch';
+
+/** Widths for the skeleton's names: ragged, as branch names are */
+const NAME_WIDTHS = ['46%', '64%', '38%', '58%', '50%'];
+
+/** The sidebar before the repository's first snapshot: the filter, and a section of branch rows. */
+export function SidebarSkeleton() {
+  return (
+    <div aria-label='Reading the branches'>
+      <div className='filter'>
+        <Skeleton size='sm' />
+      </div>
+      <div className='eyebrow-row'>
+        <Skeleton width='60px' />
+      </div>
+      {NAME_WIDTHS.map((width, index) => (
+        <div key={index} className='row'>
+          <Skeleton size='icon' />
+          <Skeleton width={width} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function Sidebar() {
   const { snapshot, selection, active } = useFront();

@@ -4,9 +4,10 @@
 
 import type { DropKind, WriteResult } from '../shared/contract.ts';
 import type { RepoSnapshot } from '../shared/types.ts';
+import { slideOut } from '../ui/motion.ts';
 import { call, on } from './bridge.ts';
 import { plural } from './format.ts';
-import { getState, update, type Ask, type ConfirmAsk, type Selection } from './store.ts';
+import { getState, update, useStore, type Ask, type ConfirmAsk, type Selection } from './store.ts';
 
 const GRAPH_PAGE = 1500;
 /** How long a result without Undo stays before the bar goes back to its idle line */
@@ -94,7 +95,8 @@ export function setPanes(next: Partial<ReturnType<typeof getState>['panes']>): v
 }
 
 export function toggleDetail(): void {
-  setPanes({ detailOpen: !getState().panes.detailOpen });
+  if (!getState().panes.detailOpen) return setPanes({ detailOpen: true });
+  slideOut(document.querySelector<HTMLElement>('.pane.detail'), 'right', () => setPanes({ detailOpen: false }));
 }
 
 // ---- the bar: results, writes on their way, questions ----
@@ -111,9 +113,9 @@ export function dismiss(id: number): void {
 }
 
 /** Shows "label" in the bar while `run` is on its way. */
-async function working<T>(label: string, run: () => Promise<T>): Promise<T> {
+async function working<T>(tab: number, label: string, key: string | null, run: () => Promise<T>): Promise<T> {
   const id = nextId++;
-  update((state) => ({ working: [...state.working, { id, label }] }));
+  update((state) => ({ working: [...state.working, { id, label, tab, key }] }));
   try {
     return await run();
   } finally {
@@ -130,9 +132,22 @@ export function report(tab: number, result: WriteResult): WriteResult {
   return result;
 }
 
-/** Runs a write with its label in the bar, then reports its answer. */
-export async function write(tab: number, label: string, run: () => Promise<WriteResult>): Promise<WriteResult> {
-  return report(tab, await working(label, run));
+/**
+ * Runs a write with its label in the bar, then reports its answer. `key` names the button it came from
+ * (`pull:main`), which shows it's busy meanwhile (`useBusy`).
+ */
+export async function write(
+  tab: number,
+  label: string,
+  run: () => Promise<WriteResult>,
+  key: string | null = null,
+): Promise<WriteResult> {
+  return report(tab, await working(tab, label, key, run));
+}
+
+/** Whether a write with this key is on its way in the front tab */
+export function useBusy(key: string): boolean {
+  return useStore((state) => state.working.some((work) => work.tab === state.app?.active && work.key === key));
 }
 
 export async function undo(tab: number, id: number): Promise<void> {
@@ -197,7 +212,7 @@ function confirmOpenWorktree(tab: number, path: string): void {
 
 export async function pull(name: string): Promise<void> {
   const tab = front();
-  const result = await write(tab, `Pulling ${name}…`, () => call('repo:pull', tab, name, 'ff'));
+  const result = await write(tab, `Pulling ${name}…`, () => call('repo:pull', tab, name, 'ff'), 'pull:' + name);
   if (!result.ok && result.code === 'diverged') {
     const snapshot = getState().snapshots[tab];
     const branch = snapshot?.branches.find((entry) => entry.name === name);
@@ -212,8 +227,11 @@ export async function pull(name: string): Promise<void> {
 export async function pullWith(name: string, mode: 'rebase' | 'merge'): Promise<void> {
   const tab = front();
   closeAsk();
-  await write(tab, `${mode === 'rebase' ? 'Rebasing' : 'Merging'} ${name} with origin…`, () =>
-    call('repo:pull', tab, name, mode),
+  await write(
+    tab,
+    `${mode === 'rebase' ? 'Rebasing' : 'Merging'} ${name} with origin…`,
+    () => call('repo:pull', tab, name, mode),
+    'pull:' + name,
   );
 }
 
@@ -222,7 +240,7 @@ export async function push(name: string): Promise<void> {
   const preview = await call('repo:pushPreview', tab, name);
   if (!preview) return;
   if (preview.force) return confirmForcePush(tab, name, preview.lost);
-  const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false));
+  const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false), 'push:' + name);
   if (!result.ok && result.code === 'force') {
     const again = await call('repo:pushPreview', tab, name);
     confirmForcePush(tab, name, again?.lost ?? []);
@@ -237,7 +255,7 @@ function confirmForcePush(tab: number, name: string, lost: string[]): void {
     warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')} you don't have:` : null,
     go: 'Force push',
     run: async () => {
-      await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true));
+      await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true), 'push:' + name);
     },
   });
 }

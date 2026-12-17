@@ -18,6 +18,7 @@ import type {
 import { isLightColor } from '../../shared/theme.ts';
 import { Button } from '../../ui/Button.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
+import { Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askDelete, askDropStash, askRemoveWorktree, openInEditor, select, toggleDetail } from '../actions.ts';
 import { call } from '../bridge.ts';
@@ -76,7 +77,32 @@ function Head({ title, children, actions }: { title: ReactNode; children?: React
   );
 }
 
-const Loading = () => <div className='empty'>Reading…</div>;
+/** Widths for the skeleton's file names */
+const FILE_WIDTHS = ['52%', '68%', '41%', '60%', '47%'];
+
+/** A file list on its way: a row per file, its status letter and its name. */
+const FilesSkeleton = () => (
+  <div aria-label='Reading the files' className='pt-2'>
+    {FILE_WIDTHS.map((width, index) => (
+      <div key={index} className='flex h-[26px] items-center gap-2 px-3'>
+        <Skeleton size='icon' className='size-3' />
+        <Skeleton width={width} />
+        <Skeleton width='36px' className='ml-auto' />
+      </div>
+    ))}
+  </div>
+);
+
+/** A whole panel on its way (a commit, a stash): its title, its facts, then its files. */
+const Loading = () => (
+  <>
+    <div className='dhead' aria-label='Reading'>
+      <Skeleton width='70%' className='h-[0.9em]' />
+      <Skeleton width='45%' />
+    </div>
+    <FilesSkeleton />
+  </>
+);
 const Gone = ({ what }: { what: string }) => <div className='empty'>That {what} isn't there any more.</div>;
 
 // ---- panels ----
@@ -105,7 +131,7 @@ function WipPanel() {
         )}
       </Head>
       <div className='scroll'>
-        {status === undefined ? <Loading /> : status && <StatusLists status={status} cwd={undefined} />}
+        {status === undefined ? <FilesSkeleton /> : status && <StatusLists status={status} cwd={undefined} />}
       </div>
     </>
   );
@@ -209,7 +235,7 @@ function BranchPanel({ name }: { name: string }) {
       />
       <div className='scroll'>
         {detail === undefined ? (
-          <Loading />
+          <FilesSkeleton />
         ) : !detail ? (
           <Gone what='branch' />
         ) : (
@@ -344,7 +370,7 @@ function WorktreePanel({ path }: { path: string }) {
         {tree.prunable ? (
           <div className='empty'>Its folder is gone; only git's record of it is left. Worktree cleanup prunes it.</div>
         ) : status === undefined ? (
-          <Loading />
+          <FilesSkeleton />
         ) : (
           status && <StatusLists status={status} cwd={tree.path} />
         )}

@@ -8,7 +8,7 @@ import { Wordmark } from '../../ui/Brand.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { ThemeMenu } from '../../ui/ThemeMenu.tsx';
-import { ask, fetchNow, pull, push, toggleDetail } from '../actions.ts';
+import { ask, fetchNow, pull, push, toggleDetail, useBusy } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { agoMs } from '../format.ts';
 import { useFront, useStore } from '../store.ts';
@@ -17,6 +17,9 @@ export function Toolbar() {
   const { snapshot } = useFront();
   const detailOpen = useStore((state) => state.panes.detailOpen);
   const app = useStore((state) => state.app);
+  const headName = snapshot?.head ?? '';
+  const pulling = useBusy('pull:' + headName);
+  const pushing = useBusy('push:' + headName);
   if (!snapshot) return null;
   const head = snapshot.branches.find((branch) => !branch.remote && branch.head) ?? null;
   const behind = head?.upstream ? head.behind : 0;
@@ -29,6 +32,7 @@ export function Toolbar() {
       <Wordmark className='mr-2' />
       <Button
         size='sm'
+        busy={pulling}
         disabled={!head || behind === 0 || busy}
         onClick={() => head && void pull(head.name)}
         tip={head?.upstream ? `Pull ${head.upstream} into ${head.name}` : 'Nothing to pull: no upstream'}
@@ -37,6 +41,7 @@ export function Toolbar() {
       </Button>
       <Button
         size='sm'
+        busy={pushing}
         disabled={!head || busy || (!publish && ahead === 0)}
         onClick={() => head && void push(head.name)}
         tip={
@@ -68,9 +73,10 @@ export function Toolbar() {
         label='Fetch now'
         shortcut='⌘⇧F'
         onClick={() => void fetchNow()}
-        disabled={!snapshot.hasOrigin || snapshot.fetching}
+        busy={snapshot.fetching}
+        disabled={!snapshot.hasOrigin}
       >
-        <RefreshCw size={14} className={snapshot.fetching ? 'spin' : undefined} />
+        <RefreshCw size={14} />
       </IconButton>
       {app && (
         <ThemeMenu

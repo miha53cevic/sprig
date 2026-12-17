@@ -7,6 +7,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Bot, Cloud, FolderGit2, GitBranch, Tag } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Branch, GraphRow, RepoSnapshot } from '../../shared/types.ts';
+import { Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { loadMore, openBranchMenu, select, switchTo } from '../actions.ts';
 import { ago, plural, short } from '../format.ts';
@@ -59,6 +60,47 @@ function chipsBySha(snapshot: RepoSnapshot): Map<string, Chip[]> {
   if (!snapshot.head)
     add(snapshot.headSha, { name: 'HEAD', remote: false, tag: false, head: true, counts: 'detached', branch: null });
   return chips;
+}
+
+/** Widths for the skeleton's messages: ragged, as a log's subjects are */
+const SKELETON_WIDTHS = ['62%', '48%', '71%', '39%', '55%', '66%', '44%', '58%', '35%', '68%', '51%', '42%'];
+
+/** The graph's rows before its first page comes: a lane of dots, and a message, author, date and sha each. */
+function GraphRowsSkeleton() {
+  return (
+    <div aria-label='Reading the history' className='flex flex-col'>
+      {SKELETON_WIDTHS.map((width, index) => (
+        <div key={index} className='grow-row skel'>
+          {/* where the first lane's dots are */}
+          <span className='flex pl-[6px]'>
+            <Skeleton size='icon' round className='size-[10px]' />
+          </span>
+          <Skeleton width={width} />
+          <Skeleton width='70px' />
+          <Skeleton width='44px' />
+          <Skeleton width='52px' />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The graph pane before the repository's first snapshot: its header, then the rows' skeleton. */
+export function GraphSkeleton() {
+  return (
+    <div className='graph' style={{ '--lanes-w': '60px' } as React.CSSProperties}>
+      <div className='ghead'>
+        <span>Graph</span>
+        <span>Message</span>
+        <span>Author</span>
+        <span>Date</span>
+        <span>Commit</span>
+      </div>
+      <div className='scroll'>
+        <GraphRowsSkeleton />
+      </div>
+    </div>
+  );
 }
 
 export function Graph() {
@@ -161,8 +203,8 @@ export function Graph() {
             const row = rows[item.index - offset];
             if (!row)
               return (
-                <div key='more' className='more' style={style}>
-                  Loading older commits…
+                <div key='more' className='more' style={style} aria-label='Loading older commits'>
+                  <Skeleton width='30%' />
                 </div>
               );
             const { commit } = row;
@@ -202,6 +244,7 @@ export function Graph() {
             );
           })}
         </div>
+        {!graph && <GraphRowsSkeleton />}
       </div>
     </div>
   );

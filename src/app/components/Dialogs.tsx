@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button.tsx';
 import { Checkbox } from '../../ui/Checkbox.tsx';
 import { Choice } from '../../ui/Choice.tsx';
 import { Modal } from '../../ui/Modal.tsx';
+import { Skeleton } from '../../ui/Skeleton.tsx';
 import { closeDialog, write } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { plural, worktreeName } from '../format.ts';
@@ -71,7 +72,17 @@ function Cleanup({ part, title, description, go, count, onGo, rows, skipped, chi
       }
     >
       {!rows ? (
-        <p className='muted text-sm'>Looking…</p>
+        <div className='flex flex-col gap-1' aria-label='Looking'>
+          {['40%', '55%', '33%'].map((width) => (
+            <div key={width} className='flex items-center gap-3 rounded-md border border-line px-3 py-3'>
+              <Skeleton size='icon' />
+              <div className='flex grow flex-col gap-2'>
+                <Skeleton width={width} />
+                <Skeleton width='60%' />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : !rows.length ? (
         <p className='muted text-sm'>Nothing to clean up.</p>
       ) : (

@@ -232,7 +232,7 @@ function Updates({ app }: { app: AppState }) {
             Update and restart
           </Button>
         ) : update.kind === 'checking' ? (
-          <Button size='sm' disabled>
+          <Button size='sm' busy>
             Checking…
           </Button>
         ) : canCheck ? (

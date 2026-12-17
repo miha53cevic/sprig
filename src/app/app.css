@@ -224,6 +224,18 @@
     overflow: hidden;
     cursor: default;
     user-select: none;
+    transition: background var(--motion);
+  }
+  /* a section that opens, a branch that's new: its rows settle in from just above */
+  .motion .pane.side .row {
+    transition:
+      background var(--motion),
+      opacity var(--motion-enter),
+      translate var(--motion-enter);
+    @starting-style {
+      opacity: 0;
+      translate: 0 -4px;
+    }
   }
   .row:hover {
     background: var(--hover-bg);
@@ -379,6 +391,14 @@
   }
   .grow-row:hover {
     background: var(--hover-bg);
+  }
+  /* a placeholder row (Graph's skeleton): in the flow, not placed by the virtual list, and no hover */
+  .grow-row.skel {
+    position: relative;
+    gap: var(--space-3);
+  }
+  .grow-row.skel:hover {
+    background: none;
   }
   .grow-row.sel {
     background: var(--selected-bg);
@@ -702,14 +722,20 @@
   .say-row.tone {
     background: color-mix(in oklab, var(--tone) var(--tint), var(--surface));
   }
-  @starting-style {
-    .say-row .text {
-      opacity: 0;
-    }
-  }
   .say-row .text {
     min-width: 0;
-    transition: opacity var(--motion);
+  }
+  /* a new line in the bar (a question, a result, work starting) settles in from just above; the row's
+     tint follows. Once the page has settled (ui/motion.ts), so what it opens with stays put. */
+  .motion .say-row > *,
+  .motion .say-more {
+    transition:
+      opacity var(--motion-enter),
+      translate var(--motion-enter);
+    @starting-style {
+      opacity: 0;
+      translate: 0 -4px;
+    }
   }
   .say-row .msg {
     white-space: pre-wrap;

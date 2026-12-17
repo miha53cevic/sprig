@@ -1,5 +1,5 @@
 // A scripted run of the real app, for `bun run app:smoke` (scripts/smoke.ts): it opens a fixture
-// repository and visits each screen (Start, the graph, every detail panel, the bar's questions and
+// repository and visits each screen (Start, the graph and its loading skeleton, every detail panel, the bar's questions and
 // results, the cleanup dialog, Settings, a light theme, the paused rebase), saving a picture of each,
 // and what went wrong in the page.
 
@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
+import type { Call } from '../shared/contract.ts';
 import type { AppWindow } from './window.ts';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,6 +54,20 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await js(`document.querySelector('dialog[open]')?.close()`);
     await pause(300);
   };
+  /** Holds a call until the returned function is called: its loading state stays on screen meanwhile */
+  const hold = (call: Call) => {
+    let release = () => {};
+    window.held.set(
+      call,
+      new Promise((resolve) => {
+        release = () => {
+          window.held.delete(call);
+          resolve();
+        };
+      }),
+    );
+    return () => release();
+  };
   const cancel = async () => {
     await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
     await until(
@@ -65,7 +80,12 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await until('the page', `!!document.querySelector('[data-part="tabs"]')`);
     await shot('01-start');
 
+    // the history held back: the graph's skeleton under its header
+    const graph = hold('repo:graph');
     await window.core.openRepository(repo);
+    await until('the graph skeleton', `!!document.querySelector('.grow-row.skel')`);
+    await shot('02a-graph-loading');
+    graph();
     await until('the graph', `document.querySelectorAll('.grow-row').length > 5`);
     await shot('02-graph');
 
@@ -76,8 +96,12 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await pause(800);
     await shot('03-uncommitted');
 
+    const commit = hold('repo:commit');
     await click('.grow-row:not(.wip):nth-child(3)');
-    await until('a commit', `!!document.querySelector('.detail .dhead')`);
+    await until('the commit skeleton', `!!document.querySelector('.detail [aria-label="Reading"]')`);
+    await shot('04a-commit-loading');
+    commit();
+    await until('a commit', `!!document.querySelector('.detail .dhead .title')`);
     await shot('04-commit');
 
     await click('[data-branch="feat/graph"]');
@@ -176,6 +200,16 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await js(`[...document.querySelectorAll('[id^="theme-"]')].find((b) => b.id.includes('light')).click()`);
     await pause(600);
     await shot('16-light');
+
+    // Push while it's on its way: the button's spinner, and the bar's line
+    const pushing = hold('repo:push');
+    await js(
+      `[...document.querySelectorAll('[data-part="toolbar"] button')].find((b) => b.textContent.includes('Push')).click()`,
+    );
+    await until('the push on its way', `!!document.querySelector('[data-part="toolbar"] [aria-busy]')`);
+    await shot('16b-pushing');
+    pushing();
+    await until('the push done', `!document.querySelector('[data-part="toolbar"] [aria-busy]')`);
 
     // a rebase that stops on a conflict: the banner
     execFileSync('git', ['stash', 'push', '--quiet', '--include-untracked', '-m', 'before the rebase'], { cwd: repo });

@@ -60,6 +60,9 @@ export interface Note {
 export interface Work {
   id: number;
   label: string;
+  /** Which button it came from, so that button shows it's busy: `pull:main` in tab 1 */
+  tab: number;
+  key: string | null;
 }
 
 export interface Menu {

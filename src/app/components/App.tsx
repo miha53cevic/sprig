@@ -3,6 +3,9 @@
 
 import { useEffect, useRef } from 'react';
 import { applyTheme } from '../../shared/theme.ts';
+import { Wordmark } from '../../ui/Brand.tsx';
+import { slideIn } from '../../ui/motion.ts';
+import { Skeleton } from '../../ui/Skeleton.tsx';
 import { setPanes, undoLast } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { getState, update, useFront, useStore } from '../store.ts';
@@ -10,9 +13,9 @@ import { Bar } from './Bar.tsx';
 import { ContextMenu } from './ContextMenu.tsx';
 import { Detail } from './Detail.tsx';
 import { Dialogs } from './Dialogs.tsx';
-import { Graph } from './Graph.tsx';
+import { Graph, GraphSkeleton } from './Graph.tsx';
 import { Settings } from './Settings.tsx';
-import { Sidebar } from './Sidebar.tsx';
+import { Sidebar, SidebarSkeleton } from './Sidebar.tsx';
 import { Start } from './Start.tsx';
 import { TabStrip } from './TabStrip.tsx';
 import { Toolbar } from './Toolbar.tsx';
@@ -37,13 +40,7 @@ export function App() {
         <>
           {/* no toolbar here: the bar shows only when it has something to say */}
           <Bar idle={false} />
-          {settingsOpen ? (
-            <Settings />
-          ) : !tab?.root ? (
-            <Start />
-          ) : (
-            <div className='empty grow'>Reading {tab.title}…</div>
-          )}
+          {settingsOpen ? <Settings /> : !tab?.root ? <Start /> : <Opening />}
         </>
       ) : (
         <>
@@ -54,6 +51,26 @@ export function App() {
       )}
       <Dialogs />
       <ContextMenu />
+    </>
+  );
+}
+
+/** A repository on its way to its first snapshot: the window's shape, in skeleton, under the toolbar's. */
+function Opening() {
+  const panes = useStore((state) => state.panes);
+  return (
+    <>
+      <div className='bar' data-part='opening'>
+        <Wordmark className='mr-2' />
+        <Skeleton size='sm' round width='84px' />
+        <Skeleton size='sm' round width='84px' />
+      </div>
+      <div className='body'>
+        <div className='pane side' style={{ width: panes.side }}>
+          <SidebarSkeleton />
+        </div>
+        <GraphSkeleton />
+      </div>
     </>
   );
 }
@@ -70,7 +87,7 @@ function Panes() {
       {panes.detailOpen && (
         <>
           <Resizer edge='detail' />
-          <div className='pane detail' style={{ width: panes.detail }}>
+          <div className='pane detail' ref={slideInRight} style={{ width: panes.detail }}>
             <Detail />
           </div>
         </>
@@ -78,6 +95,8 @@ function Panes() {
     </div>
   );
 }
+
+const slideInRight = (element: HTMLElement | null) => slideIn(element, 'right');
 
 const LIMITS = { side: [170, 420], detail: [280, 720] } as const;
 

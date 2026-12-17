@@ -4,6 +4,7 @@
 import { Folder, Plus, Settings as Gear } from 'lucide-react';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
+import { narrowOut, widenIn } from '../../ui/motion.ts';
 import { Tab } from '../../ui/Tab.tsx';
 import { call } from '../bridge.ts';
 import { update, useStore } from '../store.ts';
@@ -38,7 +39,13 @@ export function TabStrip() {
               active={tab.id === active && !settingsOpen}
               floatButtons
               onSelect={() => pick(tab.id)}
-              onClose={() => void call('app:closeTab', tab.id)}
+              tabRef={widenIn}
+              onClose={() =>
+                narrowOut(
+                  document.querySelector(`[data-part="tab"][data-tab="${tab.id}"]`),
+                  () => void call('app:closeTab', tab.id),
+                )
+              }
               closeLabel={'Close ' + tab.title}
             >
               {/* the number over the icon, which keeps its place: the tabs don't move while ⌘ is held */}

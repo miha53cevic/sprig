@@ -113,6 +113,31 @@
     transform: rotate(90deg);
   }
 
+  /*
+   * A placeholder block (ui/Skeleton). Its gradient is fixed to the window, so every block is a slice of the
+   * same sweep: a screen of them moves as one surface, not as forty of them.
+   */
+  .skeleton {
+    display: block;
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    background: linear-gradient(100deg, var(--skeleton) 42%, var(--skeleton-glint) 50%, var(--skeleton) 58%) 0 0 /
+      calc(var(--screen-w) * 2) 100% fixed;
+    animation: skeleton-sweep 1.8s linear infinite;
+  }
+  @keyframes skeleton-sweep {
+    to {
+      background-position: calc(var(--screen-w) * -2) 0;
+    }
+  }
+  /* less motion (the block below stops the sweep): the shape alone says it, without the glint caught mid-way */
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton {
+      background: var(--skeleton);
+    }
+  }
+
   .spin {
     animation: spin 0.9s linear infinite;
   }

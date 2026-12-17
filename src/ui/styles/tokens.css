@@ -85,6 +85,9 @@
   /* how much of a color a tinted border takes: a tone's edge, and a hovered or pressed one */
   --tint-line: 45%;
   --tint-line-strong: 70%;
+  /* what's on its way (ui/Skeleton): a faint block, and the glint that sweeps it */
+  --skeleton: color-mix(in oklab, var(--text) 9%, transparent);
+  --skeleton-glint: color-mix(in oklab, var(--text) 17%, transparent);
 
   /* the letter-spacing of a label in capitals (.eyebrow in base.css) */
   --tracking-caps: 0.08em;

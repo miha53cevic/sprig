@@ -1,9 +1,10 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { cn } from './cn.ts';
+import { Spinner } from './Spinner.tsx';
 import { tipAttrs } from './Tip.tsx';
 
 const BUTTON =
-  'relative inline-flex flex-none items-center justify-center gap-2 rounded-full border text-sm font-medium whitespace-nowrap motion-colors';
+  'relative inline-flex flex-none items-center justify-center gap-2 rounded-full border text-sm font-medium whitespace-nowrap motion-press';
 
 const VARIANTS = {
   // the hover tint over the button's own surface, so it stays opaque; on (a verdict given): the selected look
@@ -18,6 +19,9 @@ const VARIANTS = {
   danger:
     'border-transparent bg-danger font-semibold text-surface not-disabled:not-aria-pressed:hover:bg-[color-mix(in_oklab,var(--danger)_88%,var(--text))] aria-pressed:border-selected-ring aria-pressed:bg-selected-bg',
 };
+
+// busy looks like the button at work, not a disabled one; the spinner takes its icon's place
+const BUSY = 'aria-busy:cursor-progress aria-busy:opacity-100 aria-busy:[&>svg:not(.spin)]:hidden';
 
 const SIZES = {
   md: 'h-control px-3',
@@ -36,6 +40,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tip?: string;
   /** Which edge the tooltip lines up with: end (the default), start for a control on the left */
   tipSide?: 'start' | 'end';
+  /** Its action is on its way: a spinner in place of its icon, and no second click until it's done */
+  busy?: boolean;
 }
 
 /** A button with a label (and maybe an icon before it). Icon-only buttons are IconButton. */
@@ -45,6 +51,7 @@ export function Button({
   shortcut,
   tip,
   tipSide = 'end',
+  busy = false,
   className,
   children,
   ...props
@@ -56,8 +63,11 @@ export function Button({
       {...props}
       data-variant={variant}
       data-size={size}
-      className={cn(BUTTON, VARIANTS[variant], SIZES[size], className)}
+      disabled={props.disabled || busy}
+      aria-busy={busy || undefined}
+      className={cn(BUTTON, VARIANTS[variant], SIZES[size], BUSY, className)}
     >
+      {busy && <Spinner />}
       {children}
     </button>
   );

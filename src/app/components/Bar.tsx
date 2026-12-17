@@ -14,7 +14,6 @@ import {
   GitMerge,
   GitPullRequestArrow,
   Pencil,
-  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,6 +24,7 @@ import { Button } from '../../ui/Button.tsx';
 import { Checkbox } from '../../ui/Checkbox.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
+import { Spinner } from '../../ui/Spinner.tsx';
 import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { closeAsk, dismiss, openInEditor, operation, pullWith, runDrop, undo, write } from '../actions.ts';
@@ -411,7 +411,7 @@ function Working() {
   return (
     <div className='say-row' data-part='working'>
       <span className='ic accent'>
-        <RefreshCw size={14} className='spin' />
+        <Spinner />
       </span>
       <span className='grow text ellipsis'>{first.label}</span>
       {working.length > 1 && <span className='muted text-xs'>then {plural(working.length - 1, 'more')}</span>}
