@@ -3,11 +3,11 @@ import clsx from 'clsx';
 import { listRow } from './ListRow.tsx';
 
 // the mark: a dot for one of the list, a tick for each on its own; the accent once picked
-const MARK = 'size-[14px] border-[1.5px] border-line-strong';
+export const MARK = 'size-[14px] border-[1.5px] border-line-strong';
 const RADIO =
   'rounded-full group-data-checked/choice:border-accent group-data-checked/choice:bg-[radial-gradient(circle,var(--accent)_0_3.5px,transparent_4.5px)]';
 // the tick is always there, at nothing until ticked: ticking grows it, unticking is at once
-const BOX =
+export const BOX =
   "inline-grid place-items-center rounded-xs [transition:background_var(--motion),border-color_var(--motion)] group-data-checked/choice:border-accent group-data-checked/choice:bg-accent after:h-[3px] after:w-[7px] after:border-2 after:border-t-0 after:border-r-0 after:border-accent-fg after:[transform:translateY(-1px)_rotate(-45deg)_scale(0)] after:content-[''] group-data-checked/choice:after:[transform:translateY(-1px)_rotate(-45deg)_scale(1)] group-data-checked/choice:after:[transition:transform_var(--motion-enter)]";
 
 interface ChoiceProps {

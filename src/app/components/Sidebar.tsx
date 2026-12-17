@@ -18,7 +18,9 @@ import {
 } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
 import type { Branch, Pr, Worktree } from '../../shared/types.ts';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
+import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { askClearStashes, dropOn, openBranchMenu, select, switchTo } from '../actions.ts';
 import { call } from '../bridge.ts';
@@ -165,10 +167,11 @@ export function Sidebar() {
   );
 }
 
-const FILTERS: { value: Filter; label: string; icon: typeof List }[] = [
+/** `pressed`: the colour of the state it shows, once picked (All keeps the accent) */
+const FILTERS: { value: Filter; label: string; icon: typeof List; pressed?: string }[] = [
   { value: 'all', label: 'All branches', icon: List },
-  { value: 'open', label: 'Open branches (not merged)', icon: GitBranch },
-  { value: 'merged', label: 'Merged, stacked and gone branches', icon: GitMerge },
+  { value: 'open', label: 'Open branches (not merged)', icon: GitBranch, pressed: 'aria-pressed:text-add' },
+  { value: 'merged', label: 'Merged, stacked and gone branches', icon: GitMerge, pressed: 'aria-pressed:text-breaks' },
 ];
 
 function FilterBar() {
@@ -176,36 +179,40 @@ function FilterBar() {
   const query = useStore((state) => state.query);
   return (
     <div className='filter'>
-      <label className='search'>
-        <Search size={13} className='muted' />
-        <input
-          id='branch-filter'
-          placeholder='Filter'
-          value={query}
-          spellCheck={false}
-          onChange={(event) => update({ query: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              update({ query: '' });
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        {!query && <Kbd size='sm' combo='⌘F' />}
-      </label>
-      <span className='toggles'>
-        {FILTERS.map(({ value, label, icon: Icon }) => (
-          <button
+      <TextField
+        id='branch-filter'
+        boxClassName='flex-1 pr-1'
+        start={<Search size={13} />}
+        end={!query && <Kbd size='sm' combo='⌘F' />}
+        placeholder='Filter'
+        value={query}
+        onChange={(event) => update({ query: event.target.value })}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            update({ query: '' });
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {/* Segmented's track, with icon buttons that wear the state they show once pressed */}
+      <span
+        className='inline-flex flex-none gap-[2px] rounded-full bg-surface-2 p-[2px]'
+        role='group'
+        aria-label='Show'
+      >
+        {FILTERS.map(({ value, label, icon: Icon, pressed }) => (
+          <IconButton
             key={value}
             data-filter={value}
-            className={filter === value ? 'toggle on' : 'toggle'}
-            aria-label={label}
+            label={label}
+            size='sm'
+            className={pressed}
             aria-pressed={filter === value}
             {...tipAttrs(label)}
             onClick={() => update({ filter: value })}
           >
             <Icon size={14} />
-          </button>
+          </IconButton>
         ))}
       </span>
     </div>

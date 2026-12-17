@@ -7,7 +7,7 @@ import { setPanes, undoLast } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { getState, update, useFront, useStore } from '../store.ts';
 import { Bar } from './Bar.tsx';
-import { ContextMenu } from './Chrome.tsx';
+import { ContextMenu } from './ContextMenu.tsx';
 import { Detail } from './Detail.tsx';
 import { Dialogs } from './Dialogs.tsx';
 import { Graph } from './Graph.tsx';

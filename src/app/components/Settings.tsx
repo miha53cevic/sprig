@@ -10,9 +10,10 @@ import { EDITOR_IDS, EDITOR_NAMES, FETCH_CHOICES } from '../../shared/settings.t
 import { Button } from '../../ui/Button.tsx';
 import { ChipSelect } from '../../ui/ChipSelect.tsx';
 import { CopyCommand } from '../../ui/CopyCommand.tsx';
+import { listRow } from '../../ui/ListRow.tsx';
 import { MenuItem, MenuPanel, placeUnder } from '../../ui/Menu.tsx';
 import { Segmented } from '../../ui/Segmented.tsx';
-import { SwitchTrack } from '../../ui/Switch.tsx';
+import { Switch } from '../../ui/Switch.tsx';
 import { confirm } from '../actions.ts';
 import { call } from '../bridge.ts';
 import { tilde } from '../format.ts';
@@ -28,7 +29,7 @@ export function Settings() {
   const [page, setPage] = useState<Page>(snapshot ? 'repo' : 'general');
   if (!app) return null;
   const nav = (value: Page, label: string) => (
-    <button className={page === value ? 'on' : undefined} onClick={() => setPage(value)}>
+    <button {...listRow(page === value, 'px-4 py-1 text-sm')} onClick={() => setPage(value)}>
       {label}
     </button>
   );
@@ -67,33 +68,6 @@ function Row({ label, hint, children }: { label: string; hint?: React.ReactNode;
       </div>
       {children && <div className='controls'>{children}</div>}
     </div>
-  );
-}
-
-/** A switch; `label` shows beside it unless the row's name already says it (`quiet`). */
-function Toggle({
-  checked,
-  onChange,
-  label,
-  quiet = false,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  label: string;
-  quiet?: boolean;
-}) {
-  return (
-    <button
-      type='button'
-      role='switch'
-      aria-checked={checked}
-      aria-label={label}
-      className='tick'
-      onClick={() => onChange(!checked)}
-    >
-      {!quiet && label}
-      <SwitchTrack checked={checked} />
-    </button>
   );
 }
 
@@ -211,7 +185,7 @@ function Integrations({ app }: { app: AppState }) {
           </>
         }
       >
-        <Toggle checked={settings.useGh} onChange={(value) => set('useGh', value)} label='Use gh' />
+        <Switch checked={settings.useGh} onChange={(value) => set('useGh', value)} label='Use gh' />
       </Row>
     </>
   );
@@ -268,7 +242,7 @@ function Updates({ app }: { app: AppState }) {
         ) : null}
       </Row>
       <Row label='Check daily' hint='Once a day, from GitHub releases. Nothing else is sent.'>
-        <Toggle
+        <Switch
           checked={settings.dailyUpdateCheck}
           onChange={(value) => set('dailyUpdateCheck', value)}
           label='Check daily'

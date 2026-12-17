@@ -3,6 +3,7 @@
 import { FolderGit2, FolderOpen, X } from 'lucide-react';
 import { Brand } from '../../ui/Brand.tsx';
 import { Button } from '../../ui/Button.tsx';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { call } from '../bridge.ts';
 import { ago } from '../format.ts';
@@ -36,9 +37,10 @@ export function Start() {
                   {recent.at ? ago(recent.at / 1000) : ''}
                 </span>
               </span>
-              <button
-                className='x toggle'
-                aria-label='Remove from Recent'
+              <IconButton
+                className='x'
+                size='sm'
+                label='Remove from Recent'
                 {...tipAttrs('Remove from Recent')}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -46,7 +48,7 @@ export function Start() {
                 }}
               >
                 <X size={13} />
-              </button>
+              </IconButton>
             </div>
           ))}
         </div>

@@ -116,6 +116,8 @@ interface MenuItemProps {
   id?: string;
   icon?: ReactNode;
   shortcut?: string;
+  /** Quiet words at its right end, where a key would be: a count, "double-click" */
+  hint?: ReactNode;
   danger?: boolean;
   disabled?: boolean;
   onSelect: () => void;
@@ -123,7 +125,7 @@ interface MenuItemProps {
 }
 
 /** An action: the menu closes once it runs. */
-export function MenuItem({ id, icon, shortcut, danger, disabled, onSelect, children }: MenuItemProps) {
+export function MenuItem({ id, icon, shortcut, hint, danger, disabled, onSelect, children }: MenuItemProps) {
   return (
     <button
       id={id}
@@ -137,9 +139,23 @@ export function MenuItem({ id, icon, shortcut, danger, disabled, onSelect, child
     >
       {icon}
       <span className='min-w-0 flex-1'>{children}</span>
+      {hint !== undefined && <span className='text-xs whitespace-nowrap text-faint'>{hint}</span>}
       {shortcut && <Kbd combo={shortcut} />}
     </button>
   );
+}
+
+/** Opens a menu panel at a point (a right-click's), kept 8px inside the window once it has a size. */
+export function openAt(menu: HTMLElement | null, x: number, y: number) {
+  if (!menu) return;
+  menu.style.right = 'auto';
+  menu.style.left = cssPx(x) + 'px';
+  menu.style.top = cssPx(y) + 'px';
+  if (!menu.matches(':popover-open')) menu.showPopover?.();
+  const box = menu.getBoundingClientRect();
+  if (box.right > window.innerWidth - 8) menu.style.left = Math.max(8, cssPx(window.innerWidth - box.width - 8)) + 'px';
+  if (box.bottom > window.innerHeight - 8)
+    menu.style.top = Math.max(8, cssPx(window.innerHeight - box.height - 8)) + 'px';
 }
 
 interface MenuSwitchProps {

@@ -445,9 +445,10 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
                 {name} {dir && <i>{dir}</i>}
               </span>
               {/* before the counts, so they keep the right edge in line with the section's total */}
-              <button
+              <IconButton
                 className='act'
-                aria-label='Open in editor'
+                size='sm'
+                label='Open in editor'
                 {...tipAttrs('Open in editor')}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -455,7 +456,7 @@ function FileList({ title, meta, files, folder, spec }: FileListProps) {
                 }}
               >
                 <Code size={13} />
-              </button>
+              </IconButton>
               {(file.add !== null || file.del !== null) && (
                 <span className='n'>
                   {file.add !== null && <span className='a'>+{file.add}</span>}{' '}

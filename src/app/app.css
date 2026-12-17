@@ -86,13 +86,6 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .sep {
-    width: 1px;
-    height: 18px;
-    background: var(--line);
-    margin: 0 var(--space-1);
-    flex: none;
-  }
   .fetch {
     display: inline-flex;
     align-items: center;
@@ -167,72 +160,6 @@
     gap: var(--space-1);
     padding: var(--space-2);
     border-bottom: 1px solid var(--line);
-  }
-  .search {
-    flex: 1;
-    min-width: 0;
-    height: var(--control-h-sm);
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    padding: 0 var(--space-1) 0 var(--space-2);
-    font-size: var(--text-sm);
-    cursor: text;
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: none;
-    padding: 0;
-    outline: none;
-  }
-  .search:focus-within {
-    border-color: var(--field-focus);
-  }
-  /* the filter's three toggles as one control on the field's background, the picked one raised */
-  .toggles {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    flex: none;
-  }
-  .toggles .toggle {
-    width: 22px;
-    height: 20px;
-    border-radius: var(--radius-xs);
-    color: var(--faint);
-  }
-  .toggle {
-    width: 24px;
-    height: 24px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    color: var(--muted);
-  }
-  .toggle:hover {
-    background: var(--hover-bg);
-    color: var(--text);
-  }
-  .toggle.on {
-    background: var(--selected-bg);
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--selected-ring);
-  }
-  /* the filter's toggles wear the state they show */
-  .toggle.on[data-filter='open'] {
-    color: var(--add);
-  }
-  .toggle.on[data-filter='merged'] {
-    color: var(--breaks);
   }
   .scroll {
     flex: 1;
@@ -413,9 +340,6 @@
   .pr.stacked {
     color: var(--breaks);
     opacity: 0.6;
-  }
-  .clean {
-    margin: var(--space-1) var(--space-3) var(--space-2);
   }
 
   /* graph */
@@ -703,12 +627,15 @@
   .file .n .d {
     color: var(--del);
   }
-  .file .act {
+  /* a row's own buttons show under the pointer, or once the keyboard is on them */
+  .file .act,
+  .recent .x {
     opacity: 0;
-    color: var(--muted);
-    display: inline-flex;
   }
-  .file:hover .act {
+  .file:hover .act,
+  .file .act:focus-visible,
+  .recent:hover .x,
+  .recent .x:focus-visible {
     opacity: 1;
   }
   .commit-row {
@@ -802,40 +729,8 @@
   .say-row .ic.accent {
     color: var(--accent);
   }
-  .say-row .tick {
-    flex: none;
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .say-row .warn {
     font-size: var(--text-xs);
-  }
-  .say-row .namefield,
-  .say-row .field {
-    width: 280px;
-    flex: none;
-    height: var(--control-h-sm);
-    font-size: var(--text-sm);
-  }
-  .say-row .namefield input:not([type]) {
-    font-size: var(--text-sm);
-  }
-  .say-row .link {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--accent);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .say-row .x {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: var(--radius-xs);
-  }
-  .say-row .x:hover {
-    color: var(--text);
-    background: var(--hover-bg);
   }
   .say-row.idle {
     font-size: var(--text-xs);
@@ -860,102 +755,7 @@
     max-height: 120px;
   }
 
-  /* context menu */
-  .ctx {
-    position: fixed;
-    z-index: var(--z-float);
-    min-width: 220px;
-    background: var(--raised);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    box-shadow: var(--elev-3);
-    padding: var(--space-1);
-    font-size: var(--text-sm);
-  }
-  .ctx button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: 28px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-sm);
-    text-align: left;
-    white-space: nowrap;
-  }
-  .ctx button:hover:not(:disabled) {
-    background: var(--hover-bg);
-  }
-  .ctx button.danger {
-    color: var(--danger);
-  }
-  .ctx button .hint {
-    margin-left: auto;
-    color: var(--faint);
-    font-size: var(--text-2xs);
-  }
-  .ctx hr {
-    border: 0;
-    border-top: 1px solid var(--line);
-    margin: var(--space-1) 0;
-  }
-  .ctx .label {
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--text-2xs);
-    color: var(--faint);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps);
-  }
-
   /* dialogs */
-  .opt {
-    display: flex;
-    gap: var(--space-3);
-    align-items: flex-start;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    text-align: left;
-    width: 100%;
-  }
-  .opt:hover:not(.off) {
-    background: var(--hover-bg);
-  }
-  .opt.on {
-    background: var(--selected-bg);
-    border-color: var(--selected-ring);
-  }
-  .opt.off {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .opt b {
-    font-size: var(--text-md);
-    display: block;
-    font-weight: 600;
-  }
-  .opt small {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    display: block;
-  }
-  .opt code {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .radio {
-    width: 14px;
-    height: 14px;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--line-strong);
-    flex: none;
-    margin-top: 3px;
-  }
-  .opt.on .radio {
-    border: 4px solid var(--accent);
-  }
   .list {
     margin: 0;
     padding: var(--space-2) var(--space-3);
@@ -978,80 +778,6 @@
     color: var(--risk);
     font-size: var(--text-sm);
     margin: 0;
-  }
-  .field {
-    width: 100%;
-    height: var(--control-h);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    padding: 0 var(--space-2);
-    font-size: var(--text-md);
-    outline: none;
-  }
-  .field:focus {
-    border-color: var(--field-focus);
-  }
-  .field.bad {
-    border-color: var(--del);
-  }
-  /* a field holding a control at its right end (New branch's "switch to it") */
-  .namefield {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: var(--control-h);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    padding: 0 var(--space-2);
-  }
-  .namefield:focus-within {
-    border-color: var(--field-focus);
-  }
-  .namefield.bad {
-    border-color: var(--del);
-  }
-  .namefield input:not([type]) {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: none;
-    padding: 0;
-    font-size: var(--text-md);
-    outline: none;
-  }
-  .namefield .tick {
-    flex: none;
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .tick {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-  .tick input {
-    accent-color: var(--accent);
-    margin: 0;
-  }
-  .cand {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-1) 0;
-    font-size: var(--text-sm);
-  }
-  .cand input {
-    margin-top: 3px;
-    accent-color: var(--accent);
-  }
-  .cand small {
-    display: block;
-    color: var(--muted);
-    font-size: var(--text-xs);
   }
 
   /* start */
@@ -1081,12 +807,6 @@
   .recent:hover {
     background: var(--hover-bg);
   }
-  .recent .x {
-    opacity: 0;
-  }
-  .recent:hover .x {
-    opacity: 1;
-  }
 
   /* settings */
   .settings {
@@ -1111,21 +831,6 @@
   }
   .settings nav .eyebrow-row:first-child {
     padding-top: var(--space-1);
-  }
-  .settings nav button {
-    text-align: left;
-    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .settings nav button:hover {
-    background: var(--hover-bg);
-    color: var(--text);
-  }
-  .settings nav button.on {
-    background: var(--selected-bg);
-    color: var(--text);
   }
   .settings .page {
     flex: 1;
@@ -1165,10 +870,6 @@
     min-width: 0;
     max-width: 340px;
     align-items: flex-end;
-  }
-  .setting .controls .tick {
-    color: var(--muted);
-    font-size: var(--text-xs);
   }
   .setting .found {
     display: inline-flex;

@@ -112,15 +112,17 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await js(
       `document.querySelector('[data-branch="fix/old-idea"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 200 }))`,
     );
-    await until('the menu', `!!document.querySelector('.ctx')`);
+    await until('the menu', `!!document.querySelector('[data-part="menu"]:popover-open [role="menuitem"]')`);
     await shot('09-menu');
-    await js(`[...document.querySelectorAll('.ctx button')].find((b) => b.textContent.includes('Delete')).click()`);
+    await js(
+      `[...document.querySelectorAll('[data-part="menu"]:popover-open [role="menuitem"]')].find((b) => b.textContent.includes('Delete')).click()`,
+    );
     await until('the confirm', `!!document.querySelector('[data-part="bar-go"]')`);
     await shot('10-confirm-delete');
     // delete it for real: the result with its Undo, then Undo brings it back
     // a gone branch's commits may be on no other branch: the required tick first
     await js(
-      `document.querySelectorAll('[data-part="bar"] .tick input').forEach((tick) => tick.checked || tick.click())`,
+      `document.querySelectorAll('[data-part="bar"] [data-part="checkbox"] input').forEach((tick) => tick.checked || tick.click())`,
     );
     await click('[data-part="bar-go"]');
     await until('the result', `!!document.querySelector('[data-part="bar-undo"]')`);
@@ -129,7 +131,10 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await until('the branch back', `!!document.querySelector('[data-branch="fix/old-idea"]')`);
 
     await click('[data-part="branch-cleanup-mark"]');
-    await until('the cleanup', `!!document.querySelector('dialog[data-part="branch-cleanup"][open] .cand')`);
+    await until(
+      'the cleanup',
+      `!!document.querySelector('dialog[data-part="branch-cleanup"][open] [data-part="choice"]')`,
+    );
     await shot('11-branch-cleanup');
     await escape();
 

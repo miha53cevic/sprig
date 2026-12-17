@@ -22,7 +22,10 @@ import { useEffect, useState } from 'react';
 import type { DropKind } from '../../shared/contract.ts';
 import { isValidBranchName } from '../../shared/branchName.ts';
 import { Button } from '../../ui/Button.tsx';
+import { Checkbox } from '../../ui/Checkbox.tsx';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
+import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { closeAsk, dismiss, openInEditor, operation, pullWith, runDrop, undo, write } from '../actions.ts';
 import { call } from '../bridge.ts';
@@ -70,7 +73,7 @@ function useEscape(open: boolean) {
   useEffect(() => {
     if (!open) return;
     const down = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('.ctx')) closeAsk();
+      if (event.key === 'Escape' && !document.querySelector('[popover]:popover-open')) closeAsk();
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
@@ -119,16 +122,14 @@ function Confirm({ ask }: { ask: ConfirmAsk }) {
           <b>{ask.title}</b> <span className='muted'>{ask.body}</span>
         </span>
         {ask.tick && (
-          <label className='tick'>
-            <input type='checkbox' checked={tick} onChange={(event) => setTick(event.target.checked)} />
+          <Checkbox checked={tick} onChange={setTick}>
             {ask.tick}
-          </label>
+          </Checkbox>
         )}
         {ask.option && (
-          <label className='tick'>
-            <input type='checkbox' checked={option} onChange={(event) => setOption(event.target.checked)} />
+          <Checkbox checked={option} onChange={setOption}>
             {ask.option}
-          </label>
+          </Checkbox>
         )}
         <Cancel />
         <Button
@@ -178,24 +179,24 @@ function NewBranch({ from, label }: { from: string; label: string }) {
         New branch from <b>{label}</b>
       </span>
       {/* one field: the name, and at its right end whether to switch to it (⌘⏎ flips it) */}
-      <div className={name && !valid ? 'namefield bad' : 'namefield'}>
-        <input
-          autoFocus
-          placeholder='feat/something'
-          spellCheck={false}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            if (event.metaKey) setCheckout((now) => !now);
-            else create();
-          }}
-        />
-        <label className='tick' {...tipAttrs('', { shortcut: '⌘⏎', side: 'end' })}>
-          <input type='checkbox' checked={checkout} onChange={(event) => setCheckout(event.target.checked)} />
-          switch to it
-        </label>
-      </div>
+      <TextField
+        autoFocus
+        boxClassName='w-[300px] flex-none'
+        invalid={!!name && !valid}
+        placeholder='feat/something'
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          if (event.metaKey) setCheckout((now) => !now);
+          else create();
+        }}
+        end={
+          <Checkbox checked={checkout} onChange={setCheckout} shortcut='⌘⏎' className='text-xs'>
+            switch to it
+          </Checkbox>
+        }
+      />
       <span className='grow warn'>
         {name && taken
           ? "There's a branch with that name already."
@@ -233,10 +234,10 @@ function Rename({ name: old }: { name: string }) {
       <span className='text'>
         Rename <b>{old}</b>
       </span>
-      <input
+      <TextField
         autoFocus
-        className={name && !valid && name !== old ? 'field bad' : 'field'}
-        spellCheck={false}
+        boxClassName='w-[300px] flex-none'
+        invalid={!!name && !valid && name !== old}
         value={name}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setName(event.target.value)}
@@ -432,13 +433,13 @@ function Result() {
       </span>
       <span className='grow text msg'>{note.message}</span>
       {note.undo && (
-        <button className='link' onClick={() => void undo(note.undo!.tab, note.undo!.id)} data-part='bar-undo'>
-          Undo <Kbd combo='⌘Z' />
-        </button>
+        <Button size='xs' variant='ghost' onClick={() => void undo(note.undo!.tab, note.undo!.id)} data-part='bar-undo'>
+          Undo <Kbd size='sm' combo='⌘Z' />
+        </Button>
       )}
-      <button className='muted x' aria-label='Dismiss' onClick={() => dismiss(note.id)}>
+      <IconButton label='Dismiss' size='sm' onClick={() => dismiss(note.id)}>
         <X size={13} />
-      </button>
+      </IconButton>
     </div>
   );
 }
