@@ -1,11 +1,14 @@
 // The tabs along the window's top, in the title bar, as lens draws them (ui/Tab): a pill per tab with
-// the repository's name and its branch; ⌘ held shows each one's number as a keycap over its icon.
+// the repository's name and its branch; ⌘ held shows each one's number as a keycap over its icon. A tab
+// dragged along the strip moves there (ui/tabSort).
 
 import { Folder, Plus, Settings as Gear } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { Kbd } from '../../ui/Kbd.tsx';
 import { narrowOut, widenIn } from '../../ui/motion.ts';
 import { Tab } from '../../ui/Tab.tsx';
+import { startTabDrag } from '../../ui/tabSort.ts';
 import { call } from '../bridge.ts';
 import { update, useStore } from '../store.ts';
 
@@ -13,6 +16,24 @@ import { update, useStore } from '../store.ts';
 function hintOf(index: number, count: number): string | null {
   if (index < 8) return String(index + 1);
   return index === count - 1 ? '9' : null;
+}
+
+/**
+ * A tab dropped at a new index: the strip draws the new order at once (the drag's styles come off right
+ * after), then the main process, whose next state has the same order, keeps it.
+ */
+function moveTab(id: string, to: number) {
+  const tabId = Number(id);
+  flushSync(() =>
+    update(({ app }) => {
+      const tab = app?.tabs.find((each) => each.id === tabId);
+      if (!app || !tab) return {};
+      const tabs = app.tabs.filter((each) => each !== tab);
+      tabs.splice(to, 0, tab);
+      return { app: { ...app, tabs } };
+    }),
+  );
+  void call('app:moveTab', tabId, to);
 }
 
 export function TabStrip() {
@@ -39,6 +60,7 @@ export function TabStrip() {
               active={tab.id === active && !settingsOpen}
               floatButtons
               onSelect={() => pick(tab.id)}
+              onPointerDown={(event) => startTabDrag(event.nativeEvent, event.currentTarget, { onMove: moveTab })}
               tabRef={widenIn}
               onClose={() =>
                 narrowOut(

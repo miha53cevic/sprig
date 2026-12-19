@@ -198,6 +198,16 @@ export class Core {
     await this.activate();
   }
 
+  /** Moves a tab to this index (clamped); the front tab and its session are untouched. */
+  moveTab(id: number, to: number): void {
+    const from = this.tabs.findIndex((tab) => tab.id === id);
+    const at = Math.min(to, this.tabs.length - 1);
+    if (from === -1 || from === at) return;
+    const [tab] = this.tabs.splice(from, 1);
+    this.tabs.splice(at, 0, tab!);
+    this.changed();
+  }
+
   async newTab(): Promise<void> {
     const start = this.tabs.find((tab) => tab.root === null);
     if (start) return this.selectTab(start.id);
@@ -300,6 +310,7 @@ export class Core {
     'app:newTab': () => this.newTab(),
     'app:closeTab': (id) => this.closeTab(id),
     'app:selectTab': (id) => this.selectTab(id),
+    'app:moveTab': (id, to) => this.moveTab(id, to),
     'app:setSetting': async (key, value) => {
       const next = patchAppSettings(this.settings.get(), key, value);
       if (!next) return;

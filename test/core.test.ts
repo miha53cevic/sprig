@@ -96,6 +96,26 @@ test('the tabs come back on the next start', async () => {
   expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
 });
 
+test('a tab dragged to another place moves there, keeps the front tab, and comes back there', async () => {
+  const { f, home } = setup();
+  const first = makeCore(home).core;
+  await first.start();
+  await first.openRepository(f.repo);
+  await first.newTab();
+  const [repo, start] = first.state().tabs.map((tab) => tab.id);
+  first.moveTab(start!, 0);
+  expect(first.state().tabs.map((tab) => tab.root)).toEqual([null, f.repo]);
+  expect(first.state().active).toBe(start!);
+  first.moveTab(start!, 99);
+  expect(first.state().tabs.map((tab) => tab.id)).toEqual([repo!, start!]);
+  first.moveTab(start!, 0);
+  first.moveTab(42, 1);
+  expect(first.state().tabs.map((tab) => tab.id)).toEqual([start!, repo!]);
+  first.dispose();
+  const second = makeCore(home).core;
+  expect(second.state().tabs.map((tab) => tab.root)).toEqual([null, f.repo]);
+});
+
 test("the graph column's width comes back; an older state file reads as fitting the lanes", () => {
   const home = mkdtempSync(join(tmpdir(), 'sprig-store-'));
   try {

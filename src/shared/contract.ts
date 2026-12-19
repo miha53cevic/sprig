@@ -131,6 +131,8 @@ export interface Api {
   'app:newTab': () => void;
   'app:closeTab': (id: number) => void;
   'app:selectTab': (id: number) => void;
+  /** A tab dragged to this index along the strip */
+  'app:moveTab': (id: number, to: number) => void;
   'app:setSetting': (key: string, value: unknown) => void;
   'app:setRepoSetting': (tab: number, key: string, value: unknown) => void;
   'app:forgetRepo': (tab: number) => void;
@@ -237,6 +239,7 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
   'app:newTab': none,
   'app:closeTab': tab,
   'app:selectTab': tab,
+  'app:moveTab': ([id, to]) => (isId(id) && isId(to) ? [id, to] : null),
   'app:setSetting': ([key, value]) => (isText(key, 64) ? [key, value] : null),
   'app:setRepoSetting': ([id, key, value]) => (isId(id) && isText(key, 64) ? [id, key, value] : null),
   'app:forgetRepo': tab,

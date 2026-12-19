@@ -167,6 +167,9 @@ test('gh: remotes and PR lists', () => {
 test('IPC parsers refuse what the contract does not allow', () => {
   expect(PARSERS['app:selectTab']([1])).toEqual([1]);
   expect(PARSERS['app:selectTab'](['1'])).toBeNull();
+  expect(PARSERS['app:moveTab']([1, 0])).toEqual([1, 0]);
+  expect(PARSERS['app:moveTab']([1, -1])).toBeNull();
+  expect(PARSERS['app:moveTab']([1])).toBeNull();
   expect(PARSERS['repo:switch']([1, 'feat/x'])).toEqual([1, 'feat/x']);
   expect(PARSERS['repo:switch']([1, 42])).toBeNull();
   expect(PARSERS['repo:diff']([1, { kind: 'nope', path: 'a' }, false])).toBeNull();

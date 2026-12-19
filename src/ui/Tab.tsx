@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode, Ref } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode, Ref } from 'react';
 import { cn } from './cn.ts';
 import { X } from 'lucide-react';
 import { IconButton } from './IconButton.tsx';
@@ -38,6 +38,8 @@ interface TabProps {
   tabRef?: Ref<HTMLDivElement>;
   /** On its main button (to bring the tab in front into sight) */
   mainRef?: Ref<HTMLButtonElement>;
+  /** A press on the tab: a strip whose tabs move starts ui/tabSort's drag here (it skips the tab's buttons) */
+  onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
   /** Data attributes, for the page's own use (`data-file`, `data-tab`) */
   [data: `data-${string}`]: string | number | undefined;
 }
@@ -62,6 +64,7 @@ export function Tab({
   className,
   tabRef,
   mainRef,
+  onPointerDown,
   ...data
 }: TabProps) {
   const close = onClose && (
@@ -87,7 +90,7 @@ export function Tab({
       ref={tabRef}
       className={cn(
         // the focus ring goes around the whole tab, its buttons included
-        'group/tab flex max-w-[280px] flex-none items-center rounded-full border border-transparent pr-1 text-sm whitespace-nowrap text-muted select-none hover:text-text has-[[role=tab]:focus-visible]:outline-2 has-[[role=tab]:focus-visible]:outline-offset-2 has-[[role=tab]:focus-visible]:outline-focus data-active:border-selected-ring data-active:bg-selected-bg data-active:text-text',
+        'group/tab flex max-w-[280px] flex-none items-center rounded-full border border-transparent pr-1 text-sm whitespace-nowrap text-muted select-none hover:text-text has-[[role=tab]:focus-visible]:outline-2 has-[[role=tab]:focus-visible]:outline-offset-2 has-[[role=tab]:focus-visible]:outline-focus data-active:border-selected-ring data-active:bg-selected-bg data-active:text-text data-dragging:text-text',
         mono && 'font-mono',
         floatButtons && 'relative pr-2',
         flat &&
@@ -98,6 +101,7 @@ export function Tab({
         if (event.button === 1) onClose?.();
       }}
       onContextMenu={onContextMenu}
+      onPointerDown={onPointerDown}
     >
       <button
         ref={mainRef}
