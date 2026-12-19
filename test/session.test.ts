@@ -340,6 +340,17 @@ test('a pull that stops for conflicts here says so, not git', async () => {
   });
 });
 
+test('delete on origin, where it was last fetched: both go', async () => {
+  f = fixture();
+  pushedFeat();
+  // merged, so nothing is lost and no force is needed
+  sh(f.repo, 'merge', '-q', '--no-ff', '--no-edit', 'feat');
+  const session = await open(f.repo);
+  const result = await session.delete('feat', false, true);
+  expect(result).toMatchObject({ ok: true, message: 'Deleted feat and on origin' });
+  expect(sh(f.origin, 'branch', '--list', 'feat')).toBe('');
+});
+
 test("delete on origin after a teammate's push it hasn't fetched: origin keeps it, the local delete has its Undo", async () => {
   f = fixture();
   pushedFeat();
@@ -432,10 +443,26 @@ test('worktree cleanup with one locked worktree: the others go, and their branch
   sh(f.repo, 'worktree', 'lock', join(f.dir, 'a'));
   const session = await open(f.repo);
   const result = await session.cleanWorktrees([join(f.dir, 'a'), join(f.dir, 'b')], true);
-  expect(result.ok && result.message).toBe('Removed 1 worktree and 1 branch · 1 failed');
+  expect(result.ok && result.message).toBe('Removed 1 worktree and 1 branch · a failed');
   expect(existsSync(join(f.dir, 'a'))).toBe(true);
   expect(existsSync(join(f.dir, 'b'))).toBe(false);
   expect(await session.undo(result.ok ? result.undo! : 0)).toMatchObject({ ok: true });
+  expect(sh(f.repo, 'branch', '--list', 'b')).not.toBe('');
+});
+
+test("worktree cleanup whose branch can't be deleted: the worktree goes, and the result names the branch", async () => {
+  f = fixture();
+  sh(f.repo, 'switch', '-q', '-c', 'b', 'main');
+  f.commit('on b');
+  sh(f.repo, 'switch', '-q', 'main');
+  sh(f.repo, 'merge', '-q', '--no-ff', '--no-edit', 'b');
+  sh(f.repo, 'worktree', 'add', '-q', join(f.dir, 'b'), 'b');
+  const session = await open(f.repo);
+  // another git holding the branch's lock
+  writeFileSync(join(f.repo, '.git', 'refs', 'heads', 'b.lock'), '');
+  const result = await session.cleanWorktrees([join(f.dir, 'b')], true);
+  expect(result).toMatchObject({ ok: true, message: 'Removed 1 worktree · branch b failed', undo: null });
+  expect(existsSync(join(f.dir, 'b'))).toBe(false);
   expect(sh(f.repo, 'branch', '--list', 'b')).not.toBe('');
 });
 

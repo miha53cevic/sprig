@@ -404,7 +404,7 @@ export class RepoSession {
         this.fetching = false;
       }
     });
-    // gh off the queue: a click doesn't wait on it
+    // gh after the queue: the next write doesn't wait on it (Fetch itself does, so the PRs come with it)
     if (result.ok)
       await this.host.refreshPrs(this.root).then(
         () => this.refresh(),
@@ -811,7 +811,8 @@ export class RepoSession {
       const offered = new Map(this.worktreeCleanup()?.worktrees.map((candidate) => [candidate.path, candidate]));
       let removed = 0;
       const branchUndos: (() => Promise<void>)[] = [];
-      const failed: string[] = [];
+      /** what didn't go: a worktree by its name, a branch as `branch x` */
+      const failed: { name: string; error: string }[] = [];
       let pruned = false;
       for (const path of paths) {
         const candidate = offered.get(path);
@@ -822,18 +823,24 @@ export class RepoSession {
             pruned = true;
           } else await ops.removeWorktree(this.root, path, false);
           removed++;
-          const branch = candidate.branch ? this.branchNamed(candidate.branch) : null;
-          if (alsoBranches && branch && branch.state === 'merged' && !branch.protected && !branch.head) {
-            branchUndos.push(await ops.deleteBranch(this.root, branch.name, true));
-          }
         } catch (error) {
-          failed.push(`${worktreeName(this.root, path)}: ${message(error)}`);
+          failed.push({ name: worktreeName(this.root, path), error: message(error) });
+          continue;
+        }
+        const branch = candidate.branch ? this.branchNamed(candidate.branch) : null;
+        if (alsoBranches && branch && branch.state === 'merged' && !branch.protected && !branch.head) {
+          try {
+            branchUndos.push(await ops.deleteBranch(this.root, branch.name, true));
+          } catch (error) {
+            failed.push({ name: 'branch ' + branch.name, error: message(error) });
+          }
         }
       }
-      if (failed.length && !removed) return { ok: false, error: failed.join('\n') };
+      if (failed.length && !removed) return { ok: false, error: failed.map((f) => `${f.name}: ${f.error}`).join('\n') };
       const branches = branchUndos.length ? ` and ${plural(branchUndos.length, 'branch', 'branches')}` : '';
+      const failures = failed.length ? ` · ${failed.map((f) => f.name).join(', ')} failed` : '';
       return this.done(
-        `Removed ${plural(removed, 'worktree')}${branches}${failed.length ? ` · ${failed.length} failed` : ''}`,
+        `Removed ${plural(removed, 'worktree')}${branches}${failures}`,
         branchUndos.length ? { label: 'the branches', run: undoAll(branchUndos) } : undefined,
       );
     });

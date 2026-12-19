@@ -4,8 +4,10 @@
 // Branch names are checked before they reach git, and come after `--` where git allows it.
 
 import { isValidBranchName } from '../shared/branchName.ts';
+import { worktreeName } from '../shared/paths.ts';
 import { aheadBehind } from './refs.ts';
 import { git, gitRaw, gitWrite, lines } from './run.ts';
+import { parseWorktrees } from './worktrees.ts';
 
 /** What puts a write back: run by the session's undo list while the bar offers it. */
 export type Undo = () => Promise<void>;
@@ -23,6 +25,13 @@ export async function revParse(cwd: string, ref: string): Promise<string | null>
 async function currentBranch(cwd: string): Promise<string | null> {
   const result = await gitRaw(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   return result.code === 0 ? result.stdout.trim() : null;
+}
+
+/** The worktree that has `branch` checked out now, by its name; null when none does. */
+async function worktreeWith(cwd: string, branch: string): Promise<string | null> {
+  const trees = parseWorktrees(await git(cwd, ['worktree', 'list', '--porcelain', '-z']));
+  const tree = trees.find((entry) => entry.branch === branch);
+  return tree ? worktreeName(trees[0]?.path ?? cwd, tree.path) : null;
 }
 
 /** Throws unless `cwd` has `branch` checked out: the snapshot that said so may be a moment old. */
@@ -268,6 +277,9 @@ export async function fastForward(cwd: string, target: string, to: string, check
     await expectBranch(checkedOutIn, target);
     return resetUndo(checkedOutIn, 'HEAD', () => gitWrite(checkedOutIn, ['merge', '--ff-only', sha]));
   }
+  // update-ref doesn't look at worktrees: one checked out since the snapshot would see the move as its changes
+  const tree = await worktreeWith(cwd, target);
+  if (tree) throw new Error(`${target} is checked out in ${tree} now.`);
   // with the old value: git refuses when the branch has moved since
   await gitWrite(cwd, ['update-ref', 'refs/heads/' + target, sha, before]);
   return async () => {

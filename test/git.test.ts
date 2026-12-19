@@ -422,6 +422,18 @@ describe('writes', () => {
     expect(sh(tree, 'symbolic-ref', '--short', 'HEAD').trim()).toBe('agent');
   });
 
+  test('fast-forwarding a branch a worktree checked out since the snapshot refuses, and leaves it', async () => {
+    sh(f.repo, 'branch', 'behind');
+    f.commit('main moved');
+    const tree = join(f.dir, 'tree');
+    const before = sh(f.repo, 'rev-parse', 'behind').trim();
+    sh(f.repo, 'worktree', 'add', '-q', tree, 'behind');
+    await expect(fastForward(f.repo, 'behind', 'refs/heads/main', null)).rejects.toThrow(
+      'behind is checked out in tree now.',
+    );
+    expect(sh(f.repo, 'rev-parse', 'behind').trim()).toBe(before);
+  });
+
   test("ssh's BatchMode stays out of the way of the user's own ssh command", async () => {
     if (process.env.GIT_SSH_COMMAND || process.env.GIT_SSH) return;
     expect(await sshEnv(f.repo)).toEqual({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' });
