@@ -22,7 +22,7 @@ Needs `git`. With the [GitHub CLI](https://cli.github.com) (`gh auth login`) it 
 
 ## Use
 
-Open a repository (⌘O); each one is a tab (⌘T, ⌘W, ⌘1–9). The front tab fetches every 5 minutes (Settings) and when the window comes back after a minute away; the bar under the toolbar says when it last did (a click there fetches) and whether gh is on (✓ or ✕; its tooltip says why), whenever it isn't asking something, showing a write on its way, or its result.
+Open a repository (⌘O); each one is a tab (⌘T, ⌘W, ⌘1–9). The front tab fetches every 5 minutes (Settings) while the window is on screen, and when it comes back after a minute away; the bar under the toolbar says when it last did (a click there fetches) and whether gh is on (✓ or ✕; its tooltip says why), whenever it isn't asking something, showing a write on its way, or its result.
 
 | Key | |
 | --- | --- |

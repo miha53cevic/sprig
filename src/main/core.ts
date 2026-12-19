@@ -34,6 +34,9 @@ export interface Platform {
   setZoom(factor: number): void;
 }
 
+/** How long the window may be out of sight before its front tab pauses: a window passing over it changes nothing */
+const HIDDEN_GRACE_MS = 30_000;
+
 interface TabEntry {
   id: number;
   root: string | null;
@@ -54,12 +57,25 @@ export class Core {
   private readonly store: Store;
   private readonly platform: Platform;
   readonly updater: Updater | null;
+  private readonly hiddenGraceMs: number;
 
-  constructor(settings: Settings, store: Store, platform: Platform, updater: Updater | null) {
+  private visible = true;
+  /** The window has been out of sight past the grace: the front tab's session is deactivated until it's back */
+  private paused = false;
+  private graceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    settings: Settings,
+    store: Store,
+    platform: Platform,
+    updater: Updater | null,
+    options: { hiddenGraceMs?: number } = {},
+  ) {
     this.settings = settings;
     this.store = store;
     this.platform = platform;
     this.updater = updater;
+    this.hiddenGraceMs = options.hiddenGraceMs ?? HIDDEN_GRACE_MS;
     this.avatars = new Avatars(settings.home);
     // the tabs that were open (or Start), before anything else: the page's first state has them, so it
     // opens on their skeleton rather than on Start
@@ -154,7 +170,31 @@ export class Core {
 
   /** The window got the focus. */
   focused(): void {
+    // a focused window is on screen, whatever its last show/hide said
+    this.shown();
     this.sessions.get(this.active)?.focused();
+  }
+
+  /** The window went out of sight (minimised, hidden, another Space, fully covered). */
+  hidden(): void {
+    if (!this.visible) return;
+    this.visible = false;
+    this.graceTimer = setTimeout(() => {
+      this.graceTimer = null;
+      this.paused = true;
+      this.sessions.get(this.active)?.deactivate();
+    }, this.hiddenGraceMs);
+  }
+
+  /** The window is in sight again: a paused front tab refreshes, and fetches if one is due. */
+  shown(): void {
+    if (this.visible) return;
+    this.visible = true;
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
+    if (!this.paused) return;
+    this.paused = false;
+    void this.activate().catch((error) => console.error('sprig: resume failed', error));
   }
 
   // ---- tabs ----
@@ -199,7 +239,8 @@ export class Core {
     for (const [id, session] of this.sessions) if (id !== this.active) session.deactivate();
     const front = this.front();
     this.changed();
-    if (front?.root) {
+    // paused: the next shown() activates the front tab
+    if (front?.root && !this.paused) {
       const session = this.sessionFor(front)!;
       if (!this.prs.has(front.root)) void this.refreshPrs(front.root).then(() => session.refresh());
       await session.activate();
@@ -424,6 +465,8 @@ export class Core {
   };
 
   dispose(): void {
+    if (this.graceTimer) clearTimeout(this.graceTimer);
+    this.graceTimer = null;
     for (const session of this.sessions.values()) session.dispose();
   }
 }

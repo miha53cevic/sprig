@@ -18,7 +18,7 @@ afterEach(() =>
     .forEach((fn) => fn()),
 );
 
-function makeCore(home: string) {
+function makeCore(home: string, hiddenGraceMs?: number) {
   const events: string[] = [];
   const zooms: number[] = [];
   const platform: Platform = {
@@ -33,7 +33,7 @@ function makeCore(home: string) {
   };
   const settings = new Settings(home);
   settings.set({ ...settings.get(), useGh: false, fetchMinutes: 0 });
-  const core = new Core(settings, new Store(home), platform, null);
+  const core = new Core(settings, new Store(home), platform, null, { hiddenGraceMs });
   cleanups.push(() => core.dispose());
   return { core, events, zooms };
 }
@@ -172,4 +172,35 @@ test('Text size: a step goes to the window, stops at the ends, and Actual Size i
   const again = makeCore(home);
   again.core.applyZoom();
   expect(again.zooms).toEqual([0.9]);
+});
+
+test('out of sight past the grace, the front tab stops watching; back in sight, it reads again', async () => {
+  const { f, home } = setup();
+  const { core, events } = makeCore(home, 0);
+  await core.start();
+  await core.openRepository(f.repo);
+  core.hidden();
+  // a refresh already on its way still lands
+  await Bun.sleep(1000);
+  events.length = 0;
+  f.commit('while hidden', { 'hidden.txt': 'x' });
+  await Bun.sleep(1500);
+  expect(events).not.toContain('repo:changed');
+  core.shown();
+  await Bun.sleep(500);
+  expect(events).toContain('repo:changed');
+});
+
+test('back in sight within the grace, the front tab never stopped watching', async () => {
+  const { f, home } = setup();
+  const { core, events } = makeCore(home, 200);
+  await core.start();
+  await core.openRepository(f.repo);
+  core.hidden();
+  core.shown();
+  await Bun.sleep(300);
+  events.length = 0;
+  f.commit('while shown', { 'shown.txt': 'x' });
+  await Bun.sleep(1500);
+  expect(events).toContain('repo:changed');
 });

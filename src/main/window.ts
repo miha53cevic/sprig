@@ -109,6 +109,11 @@ export class AppWindow {
     this.win.on('unmaximize', saveBounds);
     this.win.on('close', saveBounds);
     this.win.on('focus', () => this.core.focused());
+    // on macOS hide/show also follow occlusion: minimised, ⌘H, another Space, fully covered
+    this.win.on('hide', () => this.core.hidden());
+    this.win.on('minimize', () => this.core.hidden());
+    this.win.on('show', () => this.core.shown());
+    this.win.on('restore', () => this.core.shown());
     this.win.once('ready-to-show', () => this.win.show());
     this.win.on('closed', () => this.core.dispose());
 

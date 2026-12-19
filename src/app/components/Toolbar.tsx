@@ -120,7 +120,7 @@ export function FetchState() {
   if (!snapshot || !app) return null;
   if (!snapshot.hasOrigin) return <span className='fetch'>no origin</span>;
   const minutes = app.repoSettings?.fetchMinutes ?? app.settings.fetchMinutes;
-  const every = minutes ? `fetches every ${minutes} min while this tab is in front` : 'auto-fetch is off';
+  const every = minutes ? `fetches every ${minutes} min while this tab is on screen` : 'auto-fetch is off';
   return (
     <button
       className='fetch'
