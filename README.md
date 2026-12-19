@@ -44,6 +44,8 @@ Stored in `~/.sprig/`.
 
 | | |
 | --- | --- |
+| Text size | 80–150%, the whole window; also in the View menu |
+| Code size | the diffs: the same as the text, or 10–16px |
 | Theme | andromeda-italic, github-dark, github-light, monokai; from the swatch in the toolbar |
 | Editor | VS Code, Cursor or Zed, for Open in editor |
 | Auto-fetch | 2, 5 or 15 minutes, or off; a repository can set its own |

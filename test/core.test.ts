@@ -20,6 +20,7 @@ afterEach(() =>
 
 function makeCore(home: string) {
   const events: string[] = [];
+  const zooms: number[] = [];
   const platform: Platform = {
     pickFolder: async () => null,
     openExternal: () => {},
@@ -28,12 +29,13 @@ function makeCore(home: string) {
     version: '0.0.0',
     emit: (name) => void events.push(name),
     setTitle: () => {},
+    setZoom: (factor) => void zooms.push(factor),
   };
   const settings = new Settings(home);
   settings.set({ ...settings.get(), useGh: false, fetchMinutes: 0 });
   const core = new Core(settings, new Store(home), platform, null);
   cleanups.push(() => core.dispose());
-  return { core, events };
+  return { core, events, zooms };
 }
 
 function setup(): { f: Fixture; home: string } {
@@ -148,4 +150,26 @@ test("a repository's worktrees share its settings, saved under its main folder",
   await core.selectTab(main);
   expect((await core.handlers['repo:snapshot'](main))?.compareWith).toBe('staging');
   expect(new Settings(home).hasRepo(core.state().tabs.find((tab) => tab.id === main)!.root!)).toBe(true);
+});
+
+test('Text size: a step goes to the window, stops at the ends, and Actual Size is 100%', async () => {
+  const { home } = setup();
+  const { core, zooms } = makeCore(home);
+  core.applyZoom();
+  expect(zooms).toEqual([1]);
+  await core.handlers['app:setSetting']('uiZoom', 125);
+  expect(zooms.at(-1)).toBe(1.25);
+  await core.handlers['app:setSetting']('uiZoom', 130);
+  expect(zooms.at(-1)).toBe(1.25);
+  for (let i = 0; i < 5; i++) core.stepZoom(1);
+  await Bun.sleep(0);
+  expect(zooms.at(-1)).toBe(1.5);
+  core.stepZoom(0);
+  await Bun.sleep(0);
+  expect(zooms.at(-1)).toBe(1);
+  // the next start reads it back
+  await core.handlers['app:setSetting']('uiZoom', 90);
+  const again = makeCore(home);
+  again.core.applyZoom();
+  expect(again.zooms).toEqual([0.9]);
 });

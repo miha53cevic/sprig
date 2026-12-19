@@ -33,6 +33,19 @@ export function App() {
     if (app) applyTheme(document.documentElement, app.theme);
   }, [themeName]);
 
+  // Settings' Code size: the diffs' size and rows (app.css's .diff-wrap); none set: the text's 12px
+  const codeSize = app?.settings.codeSize ?? null;
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (codeSize === null) {
+      root.removeProperty('--text-code');
+      root.removeProperty('--code-line');
+    } else {
+      root.setProperty('--text-code', codeSize + 'px');
+      root.setProperty('--code-line', Math.round(codeSize * 1.5) + 'px');
+    }
+  }, [codeSize]);
+
   useKeys();
 
   if (!app) return null;

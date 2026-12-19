@@ -124,6 +124,12 @@ test('settings: unknown or wrong values fall back, patches take only what they c
   expect(patchAppSettings(DEFAULT_SETTINGS, 'fetchMinutes', 15)?.fetchMinutes).toBe(15);
   expect(patchAppSettings(DEFAULT_SETTINGS, 'fetchMinutes', 3)).toBeNull();
   expect(patchAppSettings(DEFAULT_SETTINGS, 'nope', 1)).toBeNull();
+  expect(readAppSettings({ uiZoom: 130, codeSize: 17 })).toMatchObject({ uiZoom: 100, codeSize: null });
+  expect(readAppSettings({ uiZoom: 125, codeSize: 14 })).toMatchObject({ uiZoom: 125, codeSize: 14 });
+  // the text's own size is the same as null
+  expect(readAppSettings({ codeSize: 12 }).codeSize).toBeNull();
+  expect(patchAppSettings(DEFAULT_SETTINGS, 'codeSize', 'big')).toBeNull();
+  expect(patchAppSettings({ ...DEFAULT_SETTINGS, codeSize: 14 }, 'codeSize', null)?.codeSize).toBeNull();
   expect(patchRepoSettings(DEFAULT_REPO_SETTINGS, 'mergedInto', ['develop'])?.mergedInto).toEqual(['develop']);
   expect(patchRepoSettings(DEFAULT_REPO_SETTINGS, 'compareWith', 42)).toBeNull();
 });

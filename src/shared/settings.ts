@@ -11,6 +11,20 @@ export const EDITOR_NAMES: Record<EditorId, string> = { vscode: 'VS Code', curso
 export const FETCH_CHOICES = [2, 5, 15, 0] as const;
 export type FetchMinutes = (typeof FETCH_CHOICES)[number];
 
+/** The window's size steps, in percent: floorplan's and lens's (the browser's own) */
+export const UI_ZOOMS = [80, 90, 100, 110, 125, 150];
+/** The diffs' size steps, in px, before the window's zoom: lens's smaller ones */
+export const CODE_SIZES = [10, 11, 12, 13, 14, 15, 16];
+/** --text-code in ui/styles/tokens.css: the diffs' size while it's the same as the text */
+export const CODE_SIZE_TEXT = 12;
+
+/** The step `delta` away from `value`, within `steps`; `fallback` for a value that isn't one. */
+export function stepped(steps: readonly number[], value: number, delta: number, fallback: number): number {
+  const at = steps.indexOf(value);
+  if (at < 0) return fallback;
+  return steps[Math.max(0, Math.min(steps.length - 1, at + delta))]!;
+}
+
 export interface AppSettings {
   theme: string;
   editor: EditorId;
@@ -19,6 +33,10 @@ export interface AppSettings {
   protectedBranches: string[];
   useGh: boolean;
   dailyUpdateCheck: boolean;
+  /** The whole window's size in percent, one of UI_ZOOMS */
+  uiZoom: number;
+  /** The diffs' size in px, one of CODE_SIZES; null: the same as the text (CODE_SIZE_TEXT, zoomed with it) */
+  codeSize: number | null;
 }
 
 export interface RepoSettings {
@@ -38,6 +56,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   protectedBranches: ['main', 'master', 'develop'],
   useGh: true,
   dailyUpdateCheck: true,
+  uiZoom: 100,
+  codeSize: null,
 };
 
 export const DEFAULT_REPO_SETTINGS: RepoSettings = {
@@ -64,6 +84,12 @@ export function readAppSettings(raw: unknown): AppSettings {
     protectedBranches: names(value.protectedBranches) ?? DEFAULT_SETTINGS.protectedBranches,
     useGh: typeof value.useGh === 'boolean' ? value.useGh : DEFAULT_SETTINGS.useGh,
     dailyUpdateCheck: typeof value.dailyUpdateCheck === 'boolean' ? value.dailyUpdateCheck : true,
+    uiZoom: UI_ZOOMS.includes(value.uiZoom as number) ? (value.uiZoom as number) : DEFAULT_SETTINGS.uiZoom,
+    // the text's own size saved as a number is the same as null
+    codeSize:
+      CODE_SIZES.includes(value.codeSize as number) && value.codeSize !== CODE_SIZE_TEXT
+        ? (value.codeSize as number)
+        : null,
   };
 }
 

@@ -11,7 +11,7 @@ import { mainFolder } from '../git/worktrees.ts';
 import { RepoSession } from '../repo/session.ts';
 import type { AppState, Args, Call, Command, Events, Recent, Result, Tab } from '../shared/contract.ts';
 import { releaseUrl } from '../shared/release.ts';
-import { patchAppSettings, patchRepoSettings } from '../shared/settings.ts';
+import { DEFAULT_SETTINGS, UI_ZOOMS, patchAppSettings, patchRepoSettings, stepped } from '../shared/settings.ts';
 import { THEMES, themeNamed } from '../shared/theme.ts';
 import type { GhStatus, Pr, RepoSnapshot } from '../shared/types.ts';
 import { openInEditor } from './editors.ts';
@@ -30,6 +30,8 @@ export interface Platform {
   emit<E extends keyof Events>(name: E, payload: Events[E]): void;
   /** The window's title follows the front tab */
   setTitle(title: string): void;
+  /** The whole window's zoom (Settings' Text size): 1 is none */
+  setZoom(factor: number): void;
 }
 
 interface TabEntry {
@@ -119,6 +121,18 @@ export class Core {
     const front = this.front();
     this.platform.setTitle(front?.root ? basename(front.root) : 'sprig');
     this.platform.emit('app:state', this.state());
+  }
+
+  /** The saved Text size, on the window: each time the page loads, and when it changes. */
+  applyZoom(): void {
+    this.platform.setZoom(this.settings.get().uiZoom / 100);
+  }
+
+  /** The View menu's Bigger (1), Smaller (-1) and Actual Size (0). */
+  stepZoom(by: -1 | 0 | 1): void {
+    const current = this.settings.get().uiZoom;
+    const next = by === 0 ? DEFAULT_SETTINGS.uiZoom : stepped(UI_ZOOMS, current, by, DEFAULT_SETTINGS.uiZoom);
+    if (next !== current) void this.handlers['app:setSetting']('uiZoom', next);
   }
 
   command(command: Command): void {
@@ -321,6 +335,7 @@ export class Core {
         const front = this.front();
         if (front?.root) await this.refreshPrs(front.root);
       }
+      if (key === 'uiZoom') this.applyZoom();
       if (key === 'fetchMinutes') for (const session of this.sessions.values()) session.restartFetchTimer();
       this.changed();
       if (key === 'protectedBranches' || key === 'useGh') await this.session(this.active)?.refresh();

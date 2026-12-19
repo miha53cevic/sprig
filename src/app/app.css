@@ -725,6 +725,10 @@
   }
   .diff-wrap {
     border-top: 1px solid var(--line);
+    /* the viewer's own 13px otherwise: Settings' Code size, or the text's 12px */
+    --diffs-font-size: var(--text-code);
+    --diffs-line-height: var(--code-line, 18px);
+    --diffs-font-family: var(--font-code);
   }
   .diff-hold {
     position: relative;
@@ -947,6 +951,21 @@
     min-width: 0;
     max-width: 340px;
     align-items: flex-end;
+  }
+  .setting .stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .setting .stepper > button:not([data-part]) {
+    min-width: 44px;
+    text-align: center;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .setting .stepper > button:not([data-part]):hover {
+    color: var(--text);
   }
   .setting .found {
     display: inline-flex;

@@ -3,13 +3,23 @@
 // branches, its own fetch interval, Forget). Each row: its name and hint on the left, its control
 // on the right. Every change saves at once. The theme is the toolbar's swatch.
 
-import { Check, ChevronDown, FolderOpen, X } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AppState } from '../../shared/contract.ts';
-import { EDITOR_IDS, EDITOR_NAMES, FETCH_CHOICES } from '../../shared/settings.ts';
+import {
+  CODE_SIZES,
+  CODE_SIZE_TEXT,
+  DEFAULT_SETTINGS,
+  EDITOR_IDS,
+  EDITOR_NAMES,
+  FETCH_CHOICES,
+  UI_ZOOMS,
+  stepped,
+} from '../../shared/settings.ts';
 import { Button } from '../../ui/Button.tsx';
 import { ChipSelect } from '../../ui/ChipSelect.tsx';
 import { CopyCommand } from '../../ui/CopyCommand.tsx';
+import { IconButton } from '../../ui/IconButton.tsx';
 import { listRow } from '../../ui/ListRow.tsx';
 import { MenuItem, MenuPanel, placeUnder } from '../../ui/Menu.tsx';
 import { Segmented } from '../../ui/Segmented.tsx';
@@ -79,12 +89,69 @@ function useLocals(): string[] {
   return snapshot?.branches.map((branch) => branch.name) ?? [];
 }
 
+/** floorplan's UI size control: smaller, the value (a click goes back to `home`), bigger. */
+function Stepper({
+  label,
+  steps,
+  value,
+  home,
+  homeLabel,
+  show,
+  onChange,
+}: {
+  label: string;
+  steps: readonly number[];
+  value: number;
+  /** Where the middle button goes back to */
+  home: number;
+  homeLabel: string;
+  show: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  const step = (by: number) => onChange(stepped(steps, value, by, home));
+  return (
+    <div className='stepper' role='group' aria-label={label}>
+      <IconButton size='sm' label='Smaller' disabled={value === steps[0]} onClick={() => step(-1)}>
+        <Minus size={13} />
+      </IconButton>
+      <button type='button' aria-label={homeLabel} onClick={() => onChange(home)}>
+        {show(value)}
+      </button>
+      <IconButton size='sm' label='Bigger' disabled={value === steps[steps.length - 1]} onClick={() => step(1)}>
+        <Plus size={13} />
+      </IconButton>
+    </div>
+  );
+}
+
 function General({ app }: { app: AppState }) {
   const { settings } = app;
   const locals = useLocals();
   return (
     <>
       <h2>General</h2>
+      <Row label='Text size' hint='The whole window.'>
+        <Stepper
+          label='Text size'
+          steps={UI_ZOOMS}
+          value={settings.uiZoom}
+          home={DEFAULT_SETTINGS.uiZoom}
+          homeLabel='Back to 100%'
+          show={(zoom) => `${zoom}%`}
+          onChange={(zoom) => set('uiZoom', zoom)}
+        />
+      </Row>
+      <Row label='Code size' hint='The diffs.'>
+        <Stepper
+          label='Code size'
+          steps={CODE_SIZES}
+          value={settings.codeSize ?? CODE_SIZE_TEXT}
+          home={CODE_SIZE_TEXT}
+          homeLabel='Same as the text'
+          show={(size) => (size === CODE_SIZE_TEXT ? 'Same as text' : `${size}px`)}
+          onChange={(size) => set('codeSize', size === CODE_SIZE_TEXT ? null : size)}
+        />
+      </Row>
       <Row label='Editor' hint='For Open in editor.'>
         <Segmented
           label='Editor'

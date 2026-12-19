@@ -240,6 +240,19 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await shot('13-settings-repo');
     await js(`[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'General').click()`);
     await shot('14-settings-general');
+    // Text size and Code size, the window zoomed: then back, for the pictures after
+    await window.core.handlers['app:setSetting']('uiZoom', 125);
+    await window.core.handlers['app:setSetting']('codeSize', 14);
+    await pause(300);
+    await shot('14b-settings-general-125');
+    window.core.command('settings');
+    await until('the graph at 125%', `!!document.querySelector('.graph')`);
+    await shot('14c-graph-125');
+    await window.core.handlers['app:setSetting']('uiZoom', 100);
+    await window.core.handlers['app:setSetting']('codeSize', null);
+    window.core.command('settings');
+    await until('settings again', `!!document.querySelector('[data-part="settings"]')`);
+    await js(`[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'General').click()`);
     await js(
       `[...document.querySelectorAll('.settings nav button')].find((b) => b.textContent === 'Integrations').click()`,
     );

@@ -79,6 +79,9 @@ export class AppWindow {
         if (!this.win.isDestroyed()) this.win.webContents.send('sprig:' + name, payload);
       },
       setTitle: (title) => this.win.setTitle(title),
+      setZoom: (factor) => {
+        if (!this.win.isDestroyed()) this.win.webContents.setZoomFactor(factor);
+      },
     };
     this.core = new Core(settings, store, platform, updater);
 
@@ -109,6 +112,10 @@ export class AppWindow {
     this.win.once('ready-to-show', () => this.win.show());
     this.win.on('closed', () => this.core.dispose());
 
+    // Text size is Settings' alone: a pinch would leave the window at a size Settings doesn't show
+    void this.win.webContents.setVisualZoomLevelLimits(1, 1);
+    // before the first paint, and again after a reload (Chromium may keep the zoom across one, or not)
+    this.win.webContents.on('dom-ready', () => this.core.applyZoom());
     void this.win.loadURL(APP_URL);
     this.win.webContents.once('did-finish-load', () => void this.core.start());
   }

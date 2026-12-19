@@ -44,6 +44,11 @@ export function setAppMenu(window: AppWindow): void {
       submenu: [
         { label: 'Filter Branches', accelerator: 'Cmd+F', click: () => core.command('filter') },
         { label: 'Toggle Detail Panel', accelerator: 'Cmd+I', click: () => core.command('toggle-detail') },
+        { type: 'separator' },
+        // no keys: + and - are punctuation (CLAUDE.md's keys)
+        { label: 'Bigger', click: () => core.stepZoom(1) },
+        { label: 'Smaller', click: () => core.stepZoom(-1) },
+        { label: 'Actual Size', click: () => core.stepZoom(0) },
         ...(app.isPackaged
           ? []
           : [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }, { role: 'reload' as const }]),
