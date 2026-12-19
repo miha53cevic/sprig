@@ -1,6 +1,6 @@
 // A scripted run of the real app, for `bun run app:smoke` (scripts/smoke.ts): it opens a fixture
 // repository and visits each screen (Start, the graph and its loading skeleton, every detail panel, the bar's questions and
-// results, the cleanup dialog, Settings, a light theme, the paused rebase), saving a picture of each,
+// results, the cleanup dialog, Settings, a light theme, the paused rebase and its Abort question), saving a picture of each,
 // and what went wrong in the page.
 
 import { execFileSync } from 'node:child_process';
@@ -288,6 +288,14 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     }
     await until('the banner', `!!document.querySelector('[data-part="banner"]')`);
     await shot('17-conflict');
+    // Abort throws away what's resolved: it asks first
+    await js(
+      `[...document.querySelectorAll('[data-part="banner"] button')].find((b) => b.textContent.includes('Abort')).click()`,
+    );
+    await until('the confirm', `!!document.querySelector('[data-part="bar-go"]')`);
+    await shot('17b-confirm-abort');
+    await cancel();
+    await until('the banner again', `!!document.querySelector('[data-part="banner"]')`);
     report.ok = report.errors.length === 0;
   } catch (error) {
     report.error = (error as Error).stack ?? String(error);

@@ -26,7 +26,17 @@ import { Kbd } from '../../ui/Kbd.tsx';
 import { Spinner } from '../../ui/Spinner.tsx';
 import { TextField } from '../../ui/TextField.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
-import { closeAsk, dismiss, openInEditor, operation, pullWith, runDrop, undo, write } from '../actions.ts';
+import {
+  askOperation,
+  closeAsk,
+  dismiss,
+  openInEditor,
+  operation,
+  pullWith,
+  runDrop,
+  undo,
+  write,
+} from '../actions.ts';
 import { call } from '../bridge.ts';
 import { plural, short, worktreeName } from '../format.ts';
 import { useFront, useStore, type Ask, type ConfirmAsk } from '../store.ts';
@@ -384,11 +394,11 @@ function Paused() {
         </Button>
       </span>
       {op.kind === 'rebase' && (
-        <Button size='xs' onClick={() => void operation('skip')}>
+        <Button size='xs' onClick={() => askOperation('skip', op.kind)}>
           Skip
         </Button>
       )}
-      <Button size='xs' variant='danger' onClick={() => void operation('abort')}>
+      <Button size='xs' variant='danger' onClick={() => askOperation('abort', op.kind)}>
         Abort
       </Button>
     </div>

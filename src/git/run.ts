@@ -1,6 +1,6 @@
 // Running git: the binary, spawned with an argument list (never a shell), in a repository's folder.
 // Reads set GIT_OPTIONAL_LOCKS=0, so sprig looking never takes index.lock from an agent's git; no
-// call ever prompts (GIT_TERMINAL_PROMPT=0, no editor), and output is in English (LC_ALL=C) so the
+// call ever prompts (GIT_TERMINAL_PROMPT=0, no editor, ssh in BatchMode), and output is in English (LC_ALL=C) so the
 // few messages sprig reads are the ones it expects. Node only: the tests run it on temp repos.
 
 import { spawn } from 'node:child_process';
@@ -76,12 +76,25 @@ export interface RunOptions {
   env?: Record<string, string>;
   /** Kill it after this long (ms); reads default to 30 s, writes to 5 min */
   timeout?: number;
+  /** Reaches a remote (fetch, push): ssh runs in BatchMode */
+  network?: boolean;
+}
+
+/**
+ * ssh never asks for a password in a window sprig can't show: an agent's key works, a prompt fails fast.
+ * Not over the user's own ssh command (GIT_SSH, core.sshCommand): GIT_SSH_COMMAND would replace it.
+ */
+export async function sshEnv(cwd: string): Promise<Record<string, string>> {
+  if (process.env.GIT_SSH_COMMAND || process.env.GIT_SSH) return {};
+  const own = await gitRaw(cwd, ['config', '--get', 'core.sshCommand']);
+  return own.code === 0 ? {} : { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' };
 }
 
 /** Runs git in `cwd`; never throws: the caller reads the code. */
-export function gitRaw(cwd: string, args: string[], options: RunOptions = {}): Promise<GitResult> {
+export async function gitRaw(cwd: string, args: string[], options: RunOptions = {}): Promise<GitResult> {
   const git = findGit();
-  if (!git) return Promise.resolve({ stdout: '', stderr: "git isn't installed or on the PATH", code: null });
+  if (!git) return { stdout: '', stderr: "git isn't installed or on the PATH", code: null };
+  const ssh = options.network ? await sshEnv(cwd) : {};
   return new Promise((resolve) => {
     const child = spawn(git, args, {
       cwd,
@@ -93,8 +106,7 @@ export function gitRaw(cwd: string, args: string[], options: RunOptions = {}): P
         GIT_PAGER: 'cat',
         LC_ALL: 'C',
         ...(options.write ? {} : { GIT_OPTIONAL_LOCKS: '0' }),
-        // ssh never asks for a password in a window sprig can't show: an agent's key works, a prompt fails fast
-        ...(process.env.GIT_SSH_COMMAND ? {} : { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }),
+        ...ssh,
         ...options.env,
       },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -103,13 +115,23 @@ export function gitRaw(cwd: string, args: string[], options: RunOptions = {}): P
     const err: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => err.push(chunk));
-    const timer = setTimeout(() => child.kill('SIGKILL'), options.timeout ?? (options.write ? 300_000 : 30_000));
+    // SIGTERM first: git removes its lock files; SIGKILL would leave index.lock behind for every git after
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(
+      () => {
+        child.kill('SIGTERM');
+        kill = setTimeout(() => child.kill('SIGKILL'), 5_000);
+      },
+      options.timeout ?? (options.write ? 300_000 : 30_000),
+    );
     child.on('error', (error) => {
       clearTimeout(timer);
+      clearTimeout(kill);
       resolve({ stdout: '', stderr: error.message, code: null });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      clearTimeout(kill);
       resolve({ stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), code });
     });
     child.stdin.end(options.input ?? '');

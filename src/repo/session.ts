@@ -1,5 +1,5 @@
 // One open repository (a tab): its snapshot, kept fresh while the tab is in front (the watcher, and
-// a fetch every few minutes), and every read and write the page asks of it. Writes run one at a
+// a fetch every few minutes), and every read and write the page asks of it. Writes and fetches run one at a
 // time (a queue), each followed by a refresh; one that can be undone leaves an Undo for 30 s.
 // The page names branches, worktrees and stashes; each is checked against the snapshot here.
 // No Electron: the main process gives it what it needs (settings, gh's PRs, the avatars).
@@ -330,7 +330,9 @@ export class RepoSession {
     }
     if (spec.kind === 'commit') parent = (await readCommit(this.root, spec.sha))?.parents[0] ?? null;
     if (spec.kind === 'branch') {
-      const base = baseRef(spec.base, this.refSet()) ?? spec.base;
+      // only a ref this repository has: the page's text never reaches git, where it could be an option
+      const base = baseRef(spec.base, this.refSet());
+      if (!base) return { patch: null, reason: 'empty', lines: 0 };
       spec = { ...spec, base, branch: this.refOf(spec.branch) };
     }
     return fileDiff(cwd, spec, parent, whole);
@@ -381,24 +383,34 @@ export class RepoSession {
     });
   }
 
-  /** Fetches everything (git fetch --all --prune), then asks gh for the PRs. */
+  /**
+   * Fetches everything (git fetch --all --prune), then asks gh for the PRs. In the queue like a write: a fetch
+   * updates refs, and a write beside it could meet its lock.
+   */
   async fetch(): Promise<WriteResult> {
     if (this.fetching) return { ok: true, message: 'Already fetching', undo: null };
-    if (!this.snapshot?.hasOrigin && this.snapshot) return { ok: true, message: 'No remote to fetch from', undo: null };
+    if (this.snapshot && !this.snapshot.hasOrigin) return { ok: true, message: 'No remote to fetch from', undo: null };
     this.fetching = true;
     if (this.snapshot) this.host.changed({ ...this.snapshot, fetching: true });
-    try {
-      await ops.fetchAll(this.root);
-      this.markFetched();
-      await this.host.refreshPrs(this.root);
-      return { ok: true, message: 'Fetched', undo: null };
-    } catch (error) {
-      this.fetchError = message(error);
-      return fail(error);
-    } finally {
-      this.fetching = false;
-      await this.refresh();
-    }
+    const result = await this.write(async () => {
+      try {
+        await ops.fetchAll(this.root);
+        this.markFetched();
+        return { ok: true, message: 'Fetched', undo: null };
+      } catch (error) {
+        this.fetchError = message(error);
+        return fail(error);
+      } finally {
+        this.fetching = false;
+      }
+    });
+    // gh off the queue: a click doesn't wait on it
+    if (result.ok)
+      await this.host.refreshPrs(this.root).then(
+        () => this.refresh(),
+        () => {},
+      );
+    return result;
   }
 
   /** A branch's menu opened: fetch just it when its count may be stale. */
@@ -408,37 +420,31 @@ export class RepoSession {
     const last = Math.max(this.branchFetchedAt.get(name) ?? 0, this.fetchedAt ?? 0);
     if (Date.now() - last < STALE_BRANCH_MS) return;
     this.branchFetchedAt.set(name, Date.now());
-    try {
-      await ops.fetchBranch(this.root, branch.upstream.slice('origin/'.length));
-      await this.refresh();
-    } catch {
-      // the menu keeps its count; a real fetch says what's wrong
-    }
+    await this.write(async () => {
+      // a failure keeps the menu's count; a real fetch says what's wrong
+      await ops.fetchBranch(this.root, branch.upstream!.slice('origin/'.length)).catch(() => {});
+      return { ok: true, message: '', undo: null };
+    });
   }
 
   switchTo(name: string): Promise<WriteResult> {
     return this.write(async () => {
-      const branch = this.branchNamed(name);
-      if (branch?.head) return this.done(`Already on ${name}`);
-      if (branch?.worktree) {
+      // a remote branch (origin/x) checks out its local twin x
+      const target = this.branchNamed(name) ?? this.branchNamed(name.slice(name.indexOf('/') + 1));
+      if (target?.head) return this.done(`Already on ${target.name}`);
+      if (target?.worktree) {
         return {
           ok: false,
           code: 'elsewhere',
-          error: `${name} is checked out in ${worktreeName(this.root, branch.worktree)}.`,
-        };
-      }
-      const local = this.snapshot?.branches.find((entry) => entry.name === name.slice(name.indexOf('/') + 1));
-      if (!branch && local?.worktree) {
-        return {
-          ok: false,
-          code: 'elsewhere',
-          error: `${local.name} is checked out in ${worktreeName(this.root, local.worktree)}.`,
+          error: `${target.name} is checked out in ${worktreeName(this.root, target.worktree)}.`,
         };
       }
       try {
         const switched = await ops.switchBranch(this.root, name);
         return this.done(
-          branch ? `Checked out ${switched}` : `Checked out ${switched} (new local branch tracking ${name})`,
+          switched.created
+            ? `Checked out ${switched.name} (new local branch tracking ${name})`
+            : `Checked out ${switched.name}`,
         );
       } catch (error) {
         const text = message(error);
@@ -451,13 +457,8 @@ export class RepoSession {
   create(name: string, from: string, checkout: boolean): Promise<WriteResult> {
     return this.write(async () => {
       const undo = await ops.createBranch(this.root, name, from, checkout);
-      return this.done(`Created ${name}`, {
-        label: 'create ' + name,
-        run: async () => {
-          if (checkout) throw new Error(`${name} is checked out; switch away first.`);
-          await undo();
-        },
-      });
+      // checked out, it can't be deleted: Undo would always fail
+      return this.done(`Created ${name}`, checkout ? undefined : { label: 'create ' + name, run: undo });
     });
   }
 
@@ -498,7 +499,10 @@ export class RepoSession {
       if (copy && !force && (await this.lostWithOrigin(branch, [])).length) {
         return { ok: false, error: `${name} has commits only here and on origin: delete it anyway to lose them.` };
       }
-      const undos: (() => Promise<void>)[] = [];
+      // before the worktree goes: a commit since the question would leave the folder gone and the branch there
+      if (!force && (await ops.unmergedCommits(this.root, name)).length) {
+        return { ok: false, error: `${name} has commits on no other branch: delete it anyway to lose them.` };
+      }
       if (branch.worktree) {
         if (this.hasChanges(branch.worktree))
           return {
@@ -507,7 +511,7 @@ export class RepoSession {
           };
         await ops.removeWorktree(this.root, branch.worktree, false);
       }
-      undos.push(await ops.deleteBranch(this.root, name, force));
+      const undo = await ops.deleteBranch(this.root, name, force);
       let remoteNote = '';
       if (copy) {
         // the local delete stands either way: its Undo goes with what origin said
@@ -515,10 +519,12 @@ export class RepoSession {
           await ops.deleteRemoteBranch(this.root, copy);
           remoteNote = ' and on origin';
         } catch (error) {
-          remoteNote = ` · origin kept it: ${message(error)}`;
+          remoteNote = /stale info/.test(message(error))
+            ? ' · origin has new commits on it, so it stays'
+            : ` · origin kept it: ${message(error)}`;
         }
       }
-      return this.done(`Deleted ${name}${remoteNote}`, { label: 'delete ' + name, run: undoAll(undos) });
+      return this.done(`Deleted ${name}${remoteNote}`, { label: 'delete ' + name, run: undo });
     });
   }
 
@@ -528,23 +534,25 @@ export class RepoSession {
       if (!branch.upstream) return { ok: false, error: `${name} doesn't track a branch on origin.` };
       if (branch.head || branch.worktree) {
         const cwd = branch.worktree ?? this.root;
+        // one fetch, then merge or rebase here: a failed fetch is the Pull's error, never a pull of a stale copy
         try {
           await ops.fetchAll(cwd);
-          this.markFetched();
-          // as after any fetch; off the queue, so "Pulled" doesn't wait on gh
-          void this.host.refreshPrs(this.root).then(
-            () => this.refresh(),
-            () => {},
-          );
-        } catch {
-          // the pull itself says what's wrong
+        } catch (error) {
+          this.fetchError = message(error);
+          throw error;
         }
-        if (mode === 'ff' && (await ops.hasDiverged(cwd))) {
+        this.markFetched();
+        // as after any fetch; off the queue, so "Pulled" doesn't wait on gh
+        void this.host.refreshPrs(this.root).then(
+          () => this.refresh(),
+          () => {},
+        );
+        if (mode === 'ff' && (await ops.hasDiverged(cwd, name))) {
           return { ok: false, code: 'diverged', error: `${name} has diverged from origin.` };
         }
         let undo: ops.Undo;
         try {
-          undo = await ops.pullCurrent(cwd, mode);
+          undo = await ops.pullCurrent(cwd, name, mode);
         } catch (error) {
           const stopped = await this.stoppedFor(cwd);
           if (stopped) return stopped;
@@ -571,21 +579,22 @@ export class RepoSession {
   async pushPreview(name: string): Promise<PushPreview | null> {
     const branch = this.branchNamed(name);
     if (!branch) return null;
-    // diverged from its own copy on origin: an upstream by another name is no copy a push replaces
-    const force = !!originCopy(branch) && branch.behind > 0 && branch.ahead > 0;
-    if (!force) return { name, force, ahead: branch.ahead, lost: [], originSha: null };
-    // the sha first: a fetch between the two reads makes the lease fail, never cover what the list missed
+    // a push replaces origin/<name>, whatever the branch tracks: one it doesn't contain goes only by force,
+    // and the list and the lease both come from this one sha
     const originSha = await ops.revParse(this.root, 'refs/remotes/origin/' + name);
-    return { name, force, ahead: branch.ahead, lost: await ops.lostOnForcePush(this.root, name), originSha };
+    const force = !!originSha && !(await ops.canFastForward(this.root, originSha, 'refs/heads/' + name));
+    if (!originSha || !force) return { name, force: false, ahead: branch.ahead, lost: [], originSha: null };
+    return { name, force, ahead: branch.ahead, lost: await ops.lostOnForcePush(this.root, name, originSha), originSha };
   }
 
-  /** `expect`: origin's tip the force question showed (null: whatever origin/x is now) */
-  push(name: string, force: boolean, expect: string | null = null): Promise<WriteResult> {
+  /** `force` pushes lease against `expect`: origin's tip the force question listed */
+  push(name: string, force: boolean, expect: string | null): Promise<WriteResult> {
     return this.write(async () => {
       const branch = this.needBranch(name);
       if (!this.snapshot?.hasOrigin) return { ok: false, error: 'This repository has no origin to push to.' };
+      if (force && !expect) return { ok: false, error: "There's nothing on origin to force push over." };
       try {
-        await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone, expect);
+        await ops.push(this.root, name, !branch.upstream || branch.upstreamGone, force ? expect : null);
       } catch (error) {
         if (/rejected|non-fast-forward|stale info/.test(message(error))) {
           // a rejected push (or a force push whose lease origin has moved past) leaves origin/x where it
@@ -680,7 +689,7 @@ export class RepoSession {
             await ops.switchBranch(this.root, b);
             cwd = this.root;
           }
-          const undo = await ops.merge(cwd, a);
+          const undo = await ops.merge(cwd, b, a);
           return this.done(`Merged ${a} into ${b}`, { label: 'merge', run: undo });
         }
         const undo = await ops.fastForward(this.root, b, 'refs/heads/' + a, this.where(b));
@@ -752,7 +761,7 @@ export class RepoSession {
         return { ok: false, error: "That worktree can't be removed here." };
       if (worktree.prunable) await ops.pruneWorktrees(this.root);
       else await ops.removeWorktree(this.root, path, force);
-      return this.done(`Removed worktree ${path.split('/').at(-1)}`);
+      return this.done(`Removed worktree ${worktreeName(this.root, path)}`);
     });
   }
 
@@ -802,22 +811,29 @@ export class RepoSession {
       const offered = new Map(this.worktreeCleanup()?.worktrees.map((candidate) => [candidate.path, candidate]));
       let removed = 0;
       const branchUndos: (() => Promise<void>)[] = [];
+      const failed: string[] = [];
       let pruned = false;
       for (const path of paths) {
         const candidate = offered.get(path);
         if (!candidate) continue;
-        if (candidate.prunable) {
-          if (!pruned) await ops.pruneWorktrees(this.root);
-          pruned = true;
-        } else await ops.removeWorktree(this.root, path, false);
-        removed++;
-        const branch = candidate.branch ? this.branchNamed(candidate.branch) : null;
-        if (alsoBranches && branch && branch.state === 'merged' && !branch.protected && !branch.head) {
-          branchUndos.push(await ops.deleteBranch(this.root, branch.name, true));
+        try {
+          if (candidate.prunable) {
+            if (!pruned) await ops.pruneWorktrees(this.root);
+            pruned = true;
+          } else await ops.removeWorktree(this.root, path, false);
+          removed++;
+          const branch = candidate.branch ? this.branchNamed(candidate.branch) : null;
+          if (alsoBranches && branch && branch.state === 'merged' && !branch.protected && !branch.head) {
+            branchUndos.push(await ops.deleteBranch(this.root, branch.name, true));
+          }
+        } catch (error) {
+          failed.push(`${worktreeName(this.root, path)}: ${message(error)}`);
         }
       }
+      if (failed.length && !removed) return { ok: false, error: failed.join('\n') };
+      const branches = branchUndos.length ? ` and ${plural(branchUndos.length, 'branch', 'branches')}` : '';
       return this.done(
-        `Removed ${plural(removed, 'worktree')}${branchUndos.length ? ` and ${plural(branchUndos.length, 'branch', 'branches')}` : ''}`,
+        `Removed ${plural(removed, 'worktree')}${branches}${failed.length ? ` · ${failed.length} failed` : ''}`,
         branchUndos.length ? { label: 'the branches', run: undoAll(branchUndos) } : undefined,
       );
     });
@@ -837,7 +853,6 @@ export class RepoSession {
   clearStashes(): Promise<WriteResult> {
     return this.write(async () => {
       const stashes = await readStashes(this.root);
-      // newest last, so they come back in their order
       for (const stash of stashes) await dropStash(this.root, stash);
       return this.done(`Dropped ${plural(stashes.length, 'stash', 'stashes')}`, {
         label: 'clear stashes',

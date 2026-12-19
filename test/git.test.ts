@@ -23,6 +23,7 @@ import { isValidBranchName } from '../src/shared/branchName.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../src/git/stashes.ts';
 import { readOperation, readStatus } from '../src/git/status.ts';
 import { readWorktrees } from '../src/git/worktrees.ts';
+import { sshEnv } from '../src/git/run.ts';
 import type { Pr } from '../src/shared/types.ts';
 import { fixture, sh, type Fixture } from './helpers.ts';
 
@@ -351,7 +352,7 @@ describe('writes', () => {
     sh(f.repo, 'push', '-q', 'origin', 'feat/remote');
     sh(f.repo, 'checkout', '-q', 'main');
     sh(f.repo, 'branch', '-q', '-D', 'feat/remote');
-    expect(await switchBranch(f.repo, 'origin/feat/remote')).toBe('feat/remote');
+    expect(await switchBranch(f.repo, 'origin/feat/remote')).toEqual({ name: 'feat/remote', created: true });
     expect(sh(f.repo, 'rev-parse', '--abbrev-ref', '@{upstream}').trim()).toBe('origin/feat/remote');
   });
 
@@ -368,7 +369,7 @@ describe('writes', () => {
 
     sh(f.repo, 'checkout', '-q', 'main');
     const mainBefore = sh(f.repo, 'rev-parse', 'main').trim();
-    const undoMerge = await merge(f.repo, 'feat/a');
+    const undoMerge = await merge(f.repo, 'main', 'feat/a');
     expect(sh(f.repo, 'log', '-1', '--format=%P', 'main').trim().split(' ').length).toBe(2);
     await undoMerge();
     expect(sh(f.repo, 'rev-parse', 'main').trim()).toBe(mainBefore);
@@ -384,15 +385,55 @@ describe('writes', () => {
     sh(f.repo, 'checkout', '-q', '-b', 'feat/a');
     f.commit('a');
     sh(f.repo, 'checkout', '-q', 'main');
-    const undoMerge = await merge(f.repo, 'feat/a');
+    const undoMerge = await merge(f.repo, 'main', 'feat/a');
     const agents = f.commit('an agent, right after');
     await expect(undoMerge()).rejects.toThrow('main has moved since; it stays.');
     expect(sh(f.repo, 'rev-parse', 'main').trim()).toBe(agents);
 
-    const undoAgain = await merge(f.repo, 'feat/a~0');
+    const undoAgain = await merge(f.repo, 'main', 'feat/a~0');
     sh(f.repo, 'checkout', '-q', 'feat/a');
     await expect(undoAgain()).rejects.toThrow('has moved since');
     expect(sh(f.repo, 'log', '-1', '--format=%s', 'feat/a').trim()).toBe('a');
+  });
+
+  test("undoing a fast-forward in a worktree leaves an agent's commit made since", async () => {
+    sh(f.repo, 'branch', 'behind');
+    f.commit('main moved');
+    const tree = join(f.dir, 'tree');
+    sh(f.repo, 'worktree', 'add', '-q', tree, 'behind');
+    const undo = await fastForward(f.repo, 'behind', 'refs/heads/main', tree);
+    const agents = f.commit('an agent, right after', undefined, tree);
+    await expect(undo()).rejects.toThrow('has moved since');
+    expect(sh(tree, 'rev-parse', 'HEAD').trim()).toBe(agents);
+  });
+
+  test('a worktree that switched away since the snapshot: merge, fast-forward and rebase there refuse', async () => {
+    sh(f.repo, 'branch', 'feat');
+    f.commit('main moved');
+    const tree = join(f.dir, 'tree');
+    sh(f.repo, 'worktree', 'add', '-q', tree, 'feat');
+    // an agent switches the worktree to its own branch
+    sh(tree, 'switch', '-q', '-c', 'agent');
+    const agent = sh(tree, 'rev-parse', 'HEAD').trim();
+    await expect(merge(tree, 'feat', 'main')).rejects.toThrow("feat isn't checked out in that folder any more.");
+    await expect(fastForward(f.repo, 'feat', 'refs/heads/main', tree)).rejects.toThrow("isn't checked out");
+    await expect(rebase(tree, 'feat', 'main', true)).rejects.toThrow("isn't checked out");
+    expect(sh(tree, 'rev-parse', 'HEAD').trim()).toBe(agent);
+    expect(sh(tree, 'symbolic-ref', '--short', 'HEAD').trim()).toBe('agent');
+  });
+
+  test("ssh's BatchMode stays out of the way of the user's own ssh command", async () => {
+    if (process.env.GIT_SSH_COMMAND || process.env.GIT_SSH) return;
+    expect(await sshEnv(f.repo)).toEqual({ GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' });
+    sh(f.repo, 'config', 'core.sshCommand', 'ssh -i ~/.ssh/work');
+    expect(await sshEnv(f.repo)).toEqual({});
+  });
+
+  test('switching to a remote branch whose local twin exists checks that out', async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/twin');
+    sh(f.repo, 'push', '-q', '-u', 'origin', 'feat/twin');
+    sh(f.repo, 'checkout', '-q', 'main');
+    expect(await switchBranch(f.repo, 'origin/feat/twin')).toEqual({ name: 'feat/twin', created: false });
   });
 
   test('undoing a rebase puts back the stacked branches it moved', async () => {

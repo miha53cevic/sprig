@@ -110,11 +110,11 @@ export interface DeletePreview {
 
 export interface PushPreview {
   name: string;
-  /** Diverged from origin: only a force push goes */
+  /** origin's branch of that name has commits this one doesn't: only a force push goes */
   force: boolean;
   /** What a force push would take off origin */
   lost: string[];
-  /** origin's tip that list was read from: the force push leases against it */
+  /** origin's tip that list was read from (set when `force`): the force push leases against it */
   originSha: string | null;
   /** Commits it sends */
   ahead: number;
@@ -201,8 +201,8 @@ const isText = (value: unknown, max = 4096): value is string =>
 const isSha = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{7,64}$/.test(value);
 const isPath = (value: unknown): value is string => isText(value) && !value.split('/').includes('..');
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean';
-/** A branch's name as the page sends it (git checks the rest) */
-const isName = (value: unknown): value is string => isText(value, 250);
+/** A branch's name as the page sends it (git checks the rest); never a leading `-`, which git would read as an option */
+const isName = (value: unknown): value is string => isText(value, 250) && !value.startsWith('-');
 /** Up to 200 of something, each passing `check` */
 const isList = (value: unknown, check: (item: unknown) => boolean): value is string[] =>
   Array.isArray(value) && value.length <= 200 && value.every(check);
@@ -288,7 +288,10 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
     isId(id) && isName(name) && (mode === 'ff' || mode === 'rebase' || mode === 'merge') ? [id, name, mode] : null,
   'repo:pushPreview': tabName,
   'repo:push': ([id, name, force, expect]) =>
-    isId(id) && isName(name) && isBool(force) && (expect === null || isSha(expect)) ? [id, name, force, expect] : null,
+    // a force push always names the tip it replaces
+    isId(id) && isName(name) && isBool(force) && (expect === null || isSha(expect)) && force === (expect !== null)
+      ? [id, name, force, expect]
+      : null,
   'repo:dropPreview': ([id, a, b]) => (isId(id) && isName(a) && isName(b) ? [id, a, b] : null),
   'repo:drop': ([id, a, b, kind]) =>
     isId(id) && isName(a) && isName(b) && (kind === 'rebase' || kind === 'merge' || kind === 'ff')

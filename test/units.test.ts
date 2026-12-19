@@ -116,6 +116,14 @@ test('worktree cleanup: merged clean worktrees and gone folders, never the main 
   expect(worktrees.map((w) => w.path).sort()).toEqual(['/r-a', '/r-b']);
 });
 
+test("worktree cleanup: a merged worktree with changes isn't offered (a removal never forces)", () => {
+  const { worktrees, skipped } = worktreeCandidates(
+    snapshot([], [tree('/r', { main: true }), tree('/r-a', { merged: true, branch: 'a', dirty: 2 })]),
+  );
+  expect(worktrees).toEqual([]);
+  expect(skipped).toEqual(['r-a: has changes']);
+});
+
 test('settings: unknown or wrong values fall back, patches take only what they can', () => {
   expect(readAppSettings({ theme: 'nope', fetchMinutes: 7, editor: 'vim' })).toEqual({
     ...DEFAULT_SETTINGS,
@@ -198,6 +206,15 @@ test('IPC parsers refuse what the contract does not allow', () => {
   expect(PARSERS['repo:diff']([1, { kind: 'nope', path: 'a' }, false])).toBeNull();
   expect(PARSERS['repo:diff']([1, { kind: 'commit', sha: 'a'.repeat(40), path: 'a.ts' }, false])).not.toBeNull();
   expect(PARSERS['repo:drop']([1, 'a', 'b', 'squash'])).toBeNull();
+  // a name git would read as an option never gets through
+  expect(
+    PARSERS['repo:diff']([1, { kind: 'branch', base: '--output=/tmp/x', branch: 'feat', path: 'a' }, false]),
+  ).toBeNull();
+  expect(PARSERS['repo:switch']([1, '-f'])).toBeNull();
+  // a force push names the tip it replaces; a plain one names none
+  expect(PARSERS['repo:push']([1, 'feat', true, null])).toBeNull();
+  expect(PARSERS['repo:push']([1, 'feat', false, 'a'.repeat(40)])).toBeNull();
+  expect(PARSERS['repo:push']([1, 'feat', true, 'a'.repeat(40)])).toEqual([1, 'feat', true, 'a'.repeat(40)]);
   const panes = { side: 230, detail: 380, detailOpen: true };
   expect(PARSERS['app:setPanes']([{ ...panes, graph: 120 }])).toEqual([{ ...panes, graph: 120 }]);
   expect(PARSERS['app:setPanes']([{ ...panes, graph: null }])).toEqual([{ ...panes, graph: null }]);

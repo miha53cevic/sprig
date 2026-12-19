@@ -2,7 +2,7 @@
 // fast-forward), where each runs, and why one can't.
 
 import { afterEach, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ignoredCount } from '../src/git/status.ts';
 import { RepoSession, type SessionHost } from '../src/repo/session.ts';
@@ -143,12 +143,12 @@ test('a push origin rejects: the force question lists what origin has, and the f
   sh(other, 'push', '-q', 'origin', 'main');
   f.commit('mine');
   const session = await open(f.repo);
-  expect(await session.push('main', false)).toMatchObject({ ok: false, code: 'force' });
+  expect(await session.push('main', false, null)).toMatchObject({ ok: false, code: 'force' });
   const preview = await session.pushPreview('main');
   expect(preview?.force).toBe(true);
   expect(preview?.lost).toHaveLength(1);
   expect(preview?.lost[0]).toContain('theirs');
-  expect(await session.push('main', true)).toMatchObject({ ok: true });
+  expect(await session.push('main', true, preview!.originSha)).toMatchObject({ ok: true });
 });
 
 test("a pull's fetch counts as a fetch: the time is set and the PRs are asked again", async () => {
@@ -338,4 +338,128 @@ test('a pull that stops for conflicts here says so, not git', async () => {
     code: 'conflicts',
     error: 'Stopped for conflicts in 1 file.',
   });
+});
+
+test("delete on origin after a teammate's push it hasn't fetched: origin keeps it, the local delete has its Undo", async () => {
+  f = fixture();
+  pushedFeat();
+  const other = otherClone();
+  sh(other, 'switch', '-q', 'feat');
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'feat');
+  const session = await open(f.repo);
+  const result = await session.delete('feat', true, true);
+  expect(result.ok && result.message).toBe('Deleted feat · origin has new commits on it, so it stays');
+  expect(sh(f.origin, 'log', '-1', '--format=%s', 'feat').trim()).toBe('theirs');
+  expect(await session.undo(result.ok ? result.undo! : 0)).toMatchObject({ ok: true });
+});
+
+test('merge and pull in a worktree that switched away since the snapshot refuse', async () => {
+  f = fixture();
+  pushedFeat();
+  f.commit('main moved');
+  const tree = join(f.dir, 'tree');
+  sh(f.repo, 'worktree', 'add', '-q', tree, 'feat');
+  // two sessions: the refresh after one write would see the switch
+  const session = await open(f.repo);
+  const other = await open(f.repo);
+  sh(tree, 'switch', '-q', '-c', 'agent');
+  const agent = sh(tree, 'rev-parse', 'HEAD').trim();
+  expect(await session.drop('main', 'feat', 'merge')).toEqual({
+    ok: false,
+    error: "feat isn't checked out in that folder any more.",
+  });
+  expect(await other.pull('feat', 'merge')).toMatchObject({
+    ok: false,
+    error: "feat isn't checked out in that folder any more.",
+  });
+  expect(sh(tree, 'rev-parse', 'HEAD').trim()).toBe(agent);
+});
+
+test("publishing a name origin already has: the force question lists origin's commits and leases against them", async () => {
+  f = fixture();
+  const other = otherClone();
+  sh(other, 'switch', '-q', '-c', 'feat');
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'feat');
+  sh(f.repo, 'switch', '-q', '-c', 'feat');
+  f.commit('mine');
+  const session = await open(f.repo);
+  // origin/feat not fetched yet: origin refuses, and the question that follows lists what it has
+  expect(await session.push('feat', false, null)).toMatchObject({ ok: false, code: 'force' });
+  const preview = await session.pushPreview('feat');
+  expect(preview?.force).toBe(true);
+  expect(preview?.lost).toHaveLength(1);
+  expect(preview?.lost[0]).toContain('theirs');
+  expect(preview?.originSha).toBe(sh(f.origin, 'rev-parse', 'feat').trim());
+  expect(await session.push('feat', true, preview!.originSha)).toMatchObject({ ok: true });
+  expect(sh(f.origin, 'log', '-1', '--format=%s', 'feat').trim()).toBe('mine');
+});
+
+test("a branch diff against a base the repository doesn't have is empty", async () => {
+  f = fixture();
+  pushedFeat();
+  const session = await open(f.repo);
+  expect(await session.diff({ kind: 'branch', base: 'nope', branch: 'feat', path: 'README.md' }, false)).toEqual({
+    patch: null,
+    reason: 'empty',
+    lines: 0,
+  });
+});
+
+test('delete with a commit that landed after the question: refused, and the worktree is still there', async () => {
+  f = fixture();
+  sh(f.repo, 'branch', 'feat');
+  const tree = join(f.dir, 'tree');
+  sh(f.repo, 'worktree', 'add', '-q', tree, 'feat');
+  const session = await open(f.repo);
+  expect((await session.deletePreview('feat'))?.lost).toEqual([]);
+  f.commit('an agent, meanwhile', undefined, tree);
+  expect(await session.delete('feat', false, false)).toMatchObject({ ok: false });
+  expect(existsSync(tree)).toBe(true);
+  expect(sh(f.repo, 'branch', '--list', 'feat')).not.toBe('');
+});
+
+test('worktree cleanup with one locked worktree: the others go, and their branches can be undone', async () => {
+  f = fixture();
+  for (const name of ['a', 'b']) {
+    sh(f.repo, 'switch', '-q', '-c', name, 'main');
+    f.commit('on ' + name);
+    sh(f.repo, 'switch', '-q', 'main');
+    sh(f.repo, 'merge', '-q', '--no-ff', '--no-edit', name);
+    sh(f.repo, 'worktree', 'add', '-q', join(f.dir, name), name);
+  }
+  sh(f.repo, 'worktree', 'lock', join(f.dir, 'a'));
+  const session = await open(f.repo);
+  const result = await session.cleanWorktrees([join(f.dir, 'a'), join(f.dir, 'b')], true);
+  expect(result.ok && result.message).toBe('Removed 1 worktree and 1 branch · 1 failed');
+  expect(existsSync(join(f.dir, 'a'))).toBe(true);
+  expect(existsSync(join(f.dir, 'b'))).toBe(false);
+  expect(await session.undo(result.ok ? result.undo! : 0)).toMatchObject({ ok: true });
+  expect(sh(f.repo, 'branch', '--list', 'b')).not.toBe('');
+});
+
+test('create and switch offers no Undo; create alone does', async () => {
+  f = fixture();
+  const session = await open(f.repo);
+  expect(await session.create('switched', 'main', true)).toMatchObject({ ok: true, undo: null });
+  const made = await session.create('made', 'main', false);
+  expect(made.ok && made.undo).toBeNumber();
+});
+
+test('pull: a failed fetch is the error; diverged, rebase puts mine on top of theirs', async () => {
+  f = fixture();
+  const other = otherClone();
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  f.commit('mine');
+  const session = await open(f.repo);
+  const url = sh(f.repo, 'remote', 'get-url', 'origin').trim();
+  sh(f.repo, 'remote', 'set-url', 'origin', join(f.dir, 'nowhere'));
+  expect(await session.pull('main', 'rebase')).toMatchObject({ ok: false });
+  expect(sh(f.repo, 'log', '-1', '--format=%s').trim()).toBe('mine');
+  sh(f.repo, 'remote', 'set-url', 'origin', url);
+  expect(await session.pull('main', 'ff')).toMatchObject({ ok: false, code: 'diverged' });
+  expect(await session.pull('main', 'rebase')).toMatchObject({ ok: true });
+  expect(sh(f.repo, 'log', '-2', '--format=%s').trim().split('\n')).toEqual(['mine', 'theirs']);
 });

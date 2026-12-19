@@ -1,9 +1,8 @@
 // What the two cleanups offer, and why: pure, from a snapshot (and, for branches that might lose
 // commits, the commits they'd lose). Never the current branch, a protected one, or the main worktree;
-// anything that could lose work is listed unticked, with what would be lost.
+// a worktree with changes is never offered; a branch that could lose commits is listed unticked, with them.
 
 import { worktreeName } from '../shared/paths.ts';
-import { plural } from '../shared/plural.ts';
 import type { Branch, BranchCandidate, CleanupPreview, RepoSnapshot, WorktreeCandidate } from '../shared/types.ts';
 
 /**
@@ -69,14 +68,9 @@ export function worktreeCandidates(snapshot: RepoSnapshot): { worktrees: Worktre
       skipped.push(`${worktreeName(snapshot.root, worktree.path)}: not merged`);
       continue;
     }
+    // a removal never forces: Remove worktree… lists the files and asks for the tick
     if (worktree.dirty) {
-      worktrees.push({
-        path: worktree.path,
-        branch: worktree.branch,
-        ticked: false,
-        reason: `merged · ${plural(worktree.dirty, 'uncommitted file')}`,
-        prunable: false,
-      });
+      skipped.push(`${worktreeName(snapshot.root, worktree.path)}: has changes`);
       continue;
     }
     worktrees.push({

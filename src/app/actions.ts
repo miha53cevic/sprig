@@ -318,7 +318,7 @@ export async function push(name: string): Promise<void> {
   const tab = front();
   const preview = await call('repo:pushPreview', tab, name);
   if (!preview) return;
-  if (preview.force) return confirmForcePush(tab, name, preview.lost, preview.originSha);
+  if (preview.force && preview.originSha) return confirmForcePush(tab, name, preview.lost, preview.originSha);
   const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false, null), 'push:' + name);
   await askAgain(tab, name, result);
 }
@@ -327,13 +327,15 @@ export async function push(name: string): Promise<void> {
 async function askAgain(tab: number, name: string, result: WriteResult): Promise<void> {
   if (result.ok || result.code !== 'force') return;
   const again = await call('repo:pushPreview', tab, name);
+  // nothing to force over (origin's copy unknown): origin's error stays in the bar
+  if (!again?.force || !again.originSha) return;
   // as with switchTo: the question replaces the error, so Cancel leaves none behind
   update({ note: null });
-  confirmForcePush(tab, name, again?.lost ?? [], again?.originSha ?? null);
+  confirmForcePush(tab, name, again.lost, again.originSha);
 }
 
 /** `originSha`: origin's tip `lost` was read from; the push leases against it, so it takes only what's listed */
-function confirmForcePush(tab: number, name: string, lost: string[], originSha: string | null): void {
+function confirmForcePush(tab: number, name: string, lost: string[], originSha: string): void {
   confirm({
     title: `Force push ${name}?`,
     body: "Replaces origin's copy.",
@@ -464,6 +466,20 @@ const OPERATION_LABELS = { continue: 'Continuing…', skip: 'Skipping this commi
 export async function operation(action: 'continue' | 'skip' | 'abort'): Promise<void> {
   const tab = front();
   await write(tab, OPERATION_LABELS[action], () => call('repo:operation', tab, action));
+}
+
+/** Abort throws away the conflicts resolved so far; Skip leaves a commit's changes out: both ask first. */
+export function askOperation(action: 'skip' | 'abort', kind: string): void {
+  confirm(
+    action === 'abort'
+      ? {
+          title: `Abort the ${kind}?`,
+          body: 'Resolved conflicts are lost.',
+          go: 'Abort',
+          run: () => operation('abort'),
+        }
+      : { title: 'Skip this commit?', body: 'Its changes are left out.', go: 'Skip', run: () => operation('skip') },
+  );
 }
 
 /** Settings, open on one of its pages */
