@@ -556,19 +556,23 @@ export class RepoSession {
     if (!branch) return null;
     // diverged from its own copy on origin: an upstream by another name is no copy a push replaces
     const force = !!originCopy(branch) && branch.behind > 0 && branch.ahead > 0;
-    return { name, force, ahead: branch.ahead, lost: force ? await ops.lostOnForcePush(this.root, name) : [] };
+    if (!force) return { name, force, ahead: branch.ahead, lost: [], originSha: null };
+    // the sha first: a fetch between the two reads makes the lease fail, never cover what the list missed
+    const originSha = await ops.revParse(this.root, 'refs/remotes/origin/' + name);
+    return { name, force, ahead: branch.ahead, lost: await ops.lostOnForcePush(this.root, name), originSha };
   }
 
-  push(name: string, force: boolean): Promise<WriteResult> {
+  /** `expect`: origin's tip the force question showed (null: whatever origin/x is now) */
+  push(name: string, force: boolean, expect: string | null = null): Promise<WriteResult> {
     return this.write(async () => {
       const branch = this.needBranch(name);
       if (!this.snapshot?.hasOrigin) return { ok: false, error: 'This repository has no origin to push to.' };
       try {
-        await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone);
+        await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone, expect);
       } catch (error) {
-        if (/rejected|non-fast-forward|stale info/.test(message(error)) && !force) {
-          // a rejected push leaves origin/x where it was: fetch it, so the force question lists what
-          // origin would lose and --force-with-lease leases against origin's real tip
+        if (/rejected|non-fast-forward|stale info/.test(message(error))) {
+          // a rejected push (or a force push whose lease origin has moved past) leaves origin/x where it
+          // was: fetch it, so the force question lists what origin would lose now, and leases against that
           await ops.fetchBranch(this.root, name).catch(() => {});
           return { ok: false, code: 'force', error: 'origin has newer commits: pull first.' };
         }

@@ -246,3 +246,24 @@ test('origin refusing the delete keeps the local Undo', async () => {
   expect(await session.undo(result.ok ? result.undo! : 0)).toMatchObject({ ok: true });
   expect(sh(f.repo, 'branch', '--list', 'feat')).not.toBe('');
 });
+
+test('a force push takes only what its question listed: a fetch since makes it ask again', async () => {
+  f = fixture();
+  const other = otherClone();
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  f.commit('mine');
+  sh(f.repo, 'fetch', '-q');
+  const session = await open(f.repo);
+  const preview = await session.pushPreview('main');
+  expect(preview?.lost).toHaveLength(1);
+  // while the question is open: a teammate pushes, and a fetch brings it in
+  f.commit('theirs, later', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  sh(f.repo, 'fetch', '-q');
+  expect(await session.push('main', true, preview!.originSha)).toMatchObject({ ok: false, code: 'force' });
+  expect(sh(f.origin, 'log', '-1', '--format=%s', 'main').trim()).toBe('theirs, later');
+  const again = await session.pushPreview('main');
+  expect(again?.lost).toHaveLength(2);
+  expect(await session.push('main', true, again!.originSha)).toMatchObject({ ok: true });
+});

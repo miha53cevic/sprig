@@ -384,7 +384,7 @@ export class Core {
     'repo:delete': (tab, name, force, alsoRemote) => this.tabSession(tab).delete(name, force, alsoRemote),
     'repo:pull': (tab, name, mode) => this.tabSession(tab).pull(name, mode),
     'repo:pushPreview': (tab, name) => this.tabSession(tab).pushPreview(name),
-    'repo:push': (tab, name, force) => this.tabSession(tab).push(name, force),
+    'repo:push': (tab, name, force, expect) => this.tabSession(tab).push(name, force, expect),
     'repo:dropPreview': (tab, a, b) => this.tabSession(tab).dropPreview(a, b),
     'repo:drop': (tab, a, b, kind) => this.tabSession(tab).drop(a, b, kind),
     'repo:operation': (tab, action) => this.tabSession(tab).operation(action),

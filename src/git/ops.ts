@@ -161,10 +161,20 @@ export async function pullOther(cwd: string, branch: string, upstream: string): 
   };
 }
 
-/** Pushes a branch to origin (sets the upstream when it has none); `force` is --force-with-lease. */
-export async function push(cwd: string, branch: string, force: boolean, setUpstream: boolean): Promise<void> {
+/**
+ * Pushes a branch to origin (sets the upstream when it has none); `force` is --force-with-lease, against
+ * `expect` when given: origin's tip the question listed, so a fetch since can't widen what it replaces.
+ */
+export async function push(
+  cwd: string,
+  branch: string,
+  force: boolean,
+  setUpstream: boolean,
+  expect: string | null = null,
+): Promise<void> {
   checkName(branch);
-  const args = ['push', '--quiet', ...(force ? ['--force-with-lease'] : []), ...(setUpstream ? ['-u'] : [])];
+  const lease = expect ? `--force-with-lease=refs/heads/${branch}:${expect}` : '--force-with-lease';
+  const args = ['push', '--quiet', ...(force ? [lease] : []), ...(setUpstream ? ['-u'] : [])];
   await gitWrite(cwd, [...args, 'origin', `refs/heads/${branch}:refs/heads/${branch}`], { timeout: 180_000 });
 }
 

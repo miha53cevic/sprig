@@ -114,6 +114,8 @@ export interface PushPreview {
   force: boolean;
   /** What a force push would take off origin */
   lost: string[];
+  /** origin's tip that list was read from: the force push leases against it */
+  originSha: string | null;
   /** Commits it sends */
   ahead: number;
 }
@@ -161,7 +163,7 @@ export interface Api {
   'repo:delete': (tab: number, name: string, force: boolean, alsoRemote: boolean) => WriteResult;
   'repo:pull': (tab: number, name: string, mode: 'ff' | 'rebase' | 'merge') => WriteResult;
   'repo:pushPreview': (tab: number, name: string) => PushPreview | null;
-  'repo:push': (tab: number, name: string, force: boolean) => WriteResult;
+  'repo:push': (tab: number, name: string, force: boolean, expect: string | null) => WriteResult;
   'repo:dropPreview': (tab: number, a: string, b: string) => DropPreview | null;
   'repo:drop': (tab: number, a: string, b: string, kind: DropKind) => WriteResult;
   'repo:operation': (tab: number, action: 'continue' | 'skip' | 'abort') => WriteResult;
@@ -285,7 +287,8 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
   'repo:pull': ([id, name, mode]) =>
     isId(id) && isName(name) && (mode === 'ff' || mode === 'rebase' || mode === 'merge') ? [id, name, mode] : null,
   'repo:pushPreview': tabName,
-  'repo:push': ([id, name, force]) => (isId(id) && isName(name) && isBool(force) ? [id, name, force] : null),
+  'repo:push': ([id, name, force, expect]) =>
+    isId(id) && isName(name) && isBool(force) && (expect === null || isSha(expect)) ? [id, name, force, expect] : null,
   'repo:dropPreview': ([id, a, b]) => (isId(id) && isName(a) && isName(b) ? [id, a, b] : null),
   'repo:drop': ([id, a, b, kind]) =>
     isId(id) && isName(a) && isName(b) && (kind === 'rebase' || kind === 'merge' || kind === 'ff')

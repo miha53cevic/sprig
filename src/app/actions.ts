@@ -303,17 +303,22 @@ export async function push(name: string): Promise<void> {
   const tab = front();
   const preview = await call('repo:pushPreview', tab, name);
   if (!preview) return;
-  if (preview.force) return confirmForcePush(tab, name, preview.lost);
-  const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false), 'push:' + name);
-  if (!result.ok && result.code === 'force') {
-    const again = await call('repo:pushPreview', tab, name);
-    // as with switchTo: the question replaces the error, so Cancel leaves none behind
-    update({ note: null });
-    confirmForcePush(tab, name, again?.lost ?? []);
-  }
+  if (preview.force) return confirmForcePush(tab, name, preview.lost, preview.originSha);
+  const result = await write(tab, `Pushing ${name}…`, () => call('repo:push', tab, name, false, null), 'push:' + name);
+  await askAgain(tab, name, result);
 }
 
-function confirmForcePush(tab: number, name: string, lost: string[]): void {
+/** origin refused (or moved past the lease): the force question again, with what origin has now. */
+async function askAgain(tab: number, name: string, result: WriteResult): Promise<void> {
+  if (result.ok || result.code !== 'force') return;
+  const again = await call('repo:pushPreview', tab, name);
+  // as with switchTo: the question replaces the error, so Cancel leaves none behind
+  update({ note: null });
+  confirmForcePush(tab, name, again?.lost ?? [], again?.originSha ?? null);
+}
+
+/** `originSha`: origin's tip `lost` was read from; the push leases against it, so it takes only what's listed */
+function confirmForcePush(tab: number, name: string, lost: string[], originSha: string | null): void {
   confirm({
     title: `Force push ${name}?`,
     body: "Replaces origin's copy.",
@@ -321,7 +326,13 @@ function confirmForcePush(tab: number, name: string, lost: string[]): void {
     warning: lost.length ? `origin would lose ${plural(lost.length, 'commit')}:` : null,
     go: 'Force push',
     run: async () => {
-      await write(tab, `Force pushing ${name}…`, () => call('repo:push', tab, name, true), 'push:' + name);
+      const result = await write(
+        tab,
+        `Force pushing ${name}…`,
+        () => call('repo:push', tab, name, true, originSha),
+        'push:' + name,
+      );
+      await askAgain(tab, name, result);
     },
   });
 }
