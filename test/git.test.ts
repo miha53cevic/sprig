@@ -148,6 +148,28 @@ describe('branch states', () => {
     expect(branch.base).toBe('develop');
     expect(branch.aheadBase).toBe(1);
   });
+
+  test('a base branch shows only an open PR: a merged one is an old promotion', async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'staging');
+    f.commit('staging');
+    sh(f.repo, 'checkout', '-q', '-b', 'qa');
+    f.commit('qa');
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/done');
+    f.commit('done');
+    sh(f.repo, 'checkout', '-q', 'main');
+    const pr = (state: Pr['state'], base: string, number: number): Pr => ({ number, state, base, url: '' });
+    const prs = new Map<string, Pr>([
+      ['staging', pr('merged', 'main', 1)],
+      ['qa', pr('open', 'staging', 2)],
+      ['feat/done', pr('merged', 'qa', 3)],
+    ]);
+    const { branches } = await readBranches(f.repo, { ...inputs(prs), mergedInto: ['main', 'staging', 'qa'] });
+    const by = Object.fromEntries(branches.map((branch) => [branch.name, branch]));
+    expect(by['staging']!.pr).toBeNull();
+    expect(by['qa']!.pr?.number).toBe(2);
+    expect(by['qa']!.base).toBe('staging');
+    expect(by['feat/done']!.pr?.number).toBe(3);
+  });
 });
 
 describe('history', () => {

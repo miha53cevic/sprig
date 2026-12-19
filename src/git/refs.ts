@@ -158,12 +158,15 @@ export async function readBranches(
       const name = ref.ref.slice('refs/heads/'.length);
       const upstream = ref.upstream.startsWith('refs/remotes/') ? ref.upstream.slice('refs/remotes/'.length) : null;
       const track = parseTrack(ref.track);
-      const pr = inputs.prs.get(name) ?? null;
+      const isBase = inputs.mergedInto.includes(name);
+      const latest = inputs.prs.get(name) ?? null;
+      const open = !!latest && (latest.state === 'open' || latest.state === 'draft');
+      // a base branch's merged or closed PR is an old promotion, not where the branch stands now
+      const pr = isBase && !open ? null : latest;
       // a branch with an open PR is counted against the PR's base
-      const baseName = pr && (pr.state === 'open' || pr.state === 'draft') ? pr.base : inputs.compareWith;
+      const baseName = pr && open ? pr.base : inputs.compareWith;
       const base = baseRef(baseName, refs);
       const [aheadBase, behindBase] = base && baseName !== name ? await aheadBehind(root, base, name) : [0, 0];
-      const isBase = inputs.mergedInto.includes(name);
       const { state, stackedInto } = isBase
         ? { state: 'open' as const, stackedInto: null }
         : branchState({
