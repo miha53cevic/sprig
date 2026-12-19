@@ -1,7 +1,7 @@
 # sprig — notes for Claude
 
 - Don't use Claude's memory feature for this project. Durable guidance goes in this file.
-- [README.md](README.md) is for users and stays short: what sprig does, install, use, keys, settings. Update it in the same change as a key, a setting or a major feature.
+- [README.md](README.md) is for users and stays short: what sprig does, install, use, keys, settings. Update it in the same change as a key, a setting or a new area of the app. It doesn't describe each feature or interaction (resizing a column, what a chip shows); the app shows those.
 - Conventional commit prefixes (`feat:`, `fix:`, `refactor:`, `chore:`); the release notes list commit subjects. No Claude attribution in commits. Never push: the user does that.
 - Releases are `bun run release <patch|minor|major>` (`scripts/release.ts`), run by the user on their Mac; never by Claude, and never a version bumped by hand.
 
