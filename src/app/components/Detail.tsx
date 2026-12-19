@@ -328,6 +328,10 @@ function BranchPanel({ name }: { name: string }) {
   if (!branch) return <Gone what='branch' />;
   // the row already says the rest (upstream, PR, worktree, gone?): the panel adds only how far it is from its base
   const base = detail ? detail.base.replace(/^origin\//, '') : '';
+  // why this base: an open PR's target wins over Compare with, which the panel would otherwise leave unsaid
+  const pr = branch.pr;
+  const fromPr = !!pr && (pr.state === 'open' || pr.state === 'draft') && !!detail && pr.base === detail.base;
+  const baseName = <span {...tipAttrs(fromPr ? `PR ${pr!.number}'s target` : 'Compare with')}>{base}</span>;
   return (
     <Panel stale={slow}>
       <Head
@@ -355,7 +359,7 @@ function BranchPanel({ name }: { name: string }) {
         ) : (
           <>
             <Section
-              title={`Commits not on ${base}`}
+              title={<>Commits not on {baseName}</>}
               meta={
                 <>
                   <span className='text-text'>{detail.commits.length}</span>
@@ -397,7 +401,7 @@ function BranchPanel({ name }: { name: string }) {
             </Section>
             <FileList
               key={detail.name}
-              title={`Changes vs ${base}`}
+              title={<>Changes vs {baseName}</>}
               meta={
                 <>
                   <span className='text-text'>{plural(detail.files.length, 'file')}</span>
@@ -555,7 +559,7 @@ function StashView({ stash, detail, stale, held, onDrawn }: ViewProps<StashDetai
 
 // ---- files and diffs ----
 
-function Section({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
+function Section({ title, meta, children }: { title: ReactNode; meta?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <div className='section'>
@@ -571,7 +575,7 @@ function Section({ title, meta, children }: { title: string; meta?: ReactNode; c
 }
 
 interface FileListProps {
-  title: string;
+  title: ReactNode;
   meta?: ReactNode;
   files: FileChange[];
   /** The worktree these files are in, for Open in editor; null: this tab's folder */

@@ -392,6 +392,14 @@ function WorktreeRow({
 const PR_ICONS = { open: GitPullRequest, draft: GitPullRequestDraft, merged: GitMerge, closed: GitPullRequestClosed };
 
 /** A PR's icon (its state) and number, no #: a link to it on GitHub, underlined under the pointer. */
+/** What a PR mark stands for; stacked: merged, but into a branch outside Merged into (hence its fainter mark) */
+function prTip(pr: Pr, stacked: boolean): string {
+  if (stacked) return `PR ${pr.number} merged into ${pr.base}, which isn't in a Merged-into branch yet`;
+  if (pr.state === 'merged') return `PR ${pr.number} merged into ${pr.base}`;
+  if (pr.state === 'closed') return `PR ${pr.number} closed`;
+  return `${pr.state === 'draft' ? 'Draft PR' : 'PR'} ${pr.number} into ${pr.base}`;
+}
+
 export function PrMark({ pr, stacked }: { pr: Pr; stacked: boolean }) {
   const Icon = PR_ICONS[pr.state];
   const kind = stacked ? 'stacked' : pr.state;
@@ -400,6 +408,7 @@ export function PrMark({ pr, stacked }: { pr: Pr; stacked: boolean }) {
       className={`pr ${kind}`}
       role='link'
       aria-label={`PR ${pr.number}, ${pr.state}`}
+      {...tipAttrs(prTip(pr, stacked))}
       onClick={(event) => {
         event.stopPropagation();
         const tab = useStore.getState().app?.active;

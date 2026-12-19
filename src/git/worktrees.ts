@@ -1,7 +1,8 @@
 // The repository's worktrees (`git worktree list --porcelain -z`): each folder, its branch or
 // detached commit, how many files are left uncommitted, and whether its folder is gone.
 
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Worktree } from '../shared/types.ts';
 import { readCommit } from './log.ts';
 import { git, splitZ } from './run.ts';
@@ -14,6 +15,28 @@ export interface RawWorktree {
   bare: boolean;
   prunable: boolean;
   locked: boolean;
+}
+
+/**
+ * The repository's main folder for a worktree's folder (realpath'd), or `root` itself when it is the main one.
+ * Read from the worktree's `.git` file, with no git call, so it can be asked synchronously; a submodule's
+ * `.git` file points elsewhere and keeps its own folder.
+ */
+export function mainFolder(root: string): string {
+  let text: string;
+  try {
+    text = readFileSync(join(root, '.git'), 'utf8');
+  } catch {
+    return root; // a folder (the main worktree), or none
+  }
+  const gitdir = /^gitdir: (.+)$/m.exec(text)?.[1]?.trim();
+  const at = gitdir?.lastIndexOf('/.git/worktrees/') ?? -1;
+  if (!gitdir || at < 0) return root;
+  try {
+    return realpathSync(gitdir.slice(0, at));
+  } catch {
+    return root;
+  }
 }
 
 export function parseWorktrees(out: string): RawWorktree[] {

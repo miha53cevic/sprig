@@ -53,6 +53,10 @@ export class Settings {
     return this.repos[root] ?? readRepoSettings(null);
   }
 
+  hasRepo(root: string): boolean {
+    return root in this.repos;
+  }
+
   setRepo(root: string, next: RepoSettings): void {
     this.repos = { ...this.repos, [root]: next };
     writeJson(join(this.home, 'repos.json'), this.repos);

@@ -109,3 +109,23 @@ test("the graph column's width comes back; an older state file reads as fitting 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a repository's worktrees share its settings, saved under its main folder", async () => {
+  const { f, home } = setup();
+  const tree = join(f.dir, 'tree');
+  sh(f.repo, 'branch', 'staging');
+  sh(f.repo, 'worktree', 'add', '-q', '-b', 'feat/tree', tree);
+  const { core } = makeCore(home);
+  await core.start();
+  await core.openRepository(f.repo);
+  const main = core.state().active;
+  await core.newTab();
+  await core.openRepository(tree);
+  const worktree = core.state().active;
+  expect(worktree).not.toBe(main);
+  await core.handlers['app:setRepoSetting'](worktree, 'compareWith', 'staging');
+  expect((await core.handlers['repo:snapshot'](worktree))?.compareWith).toBe('staging');
+  await core.selectTab(main);
+  expect((await core.handlers['repo:snapshot'](main))?.compareWith).toBe('staging');
+  expect(new Settings(home).hasRepo(core.state().tabs.find((tab) => tab.id === main)!.root!)).toBe(true);
+});

@@ -7,6 +7,7 @@ import { basename } from 'node:path';
 import { Avatars } from '../gh/avatars.ts';
 import { ghStatus, githubRepo, listPrs } from '../gh/gh.ts';
 import { findGit } from '../git/run.ts';
+import { mainFolder } from '../git/worktrees.ts';
 import { RepoSession } from '../repo/session.ts';
 import type { AppState, Args, Call, Command, Events, Recent, Result, Tab } from '../shared/contract.ts';
 import { releaseUrl } from '../shared/release.ts';
@@ -97,7 +98,7 @@ export class Core {
         branch: visit?.branch ?? null,
       })),
       settings,
-      repoSettings: front?.root ? this.settings.repo(front.root) : null,
+      repoSettings: front?.root ? this.repoSettings(front.root) : null,
       theme: themeNamed(settings.theme),
       themes: THEMES,
       gh: this.gh,
@@ -124,6 +125,15 @@ export class Core {
     this.platform.emit('app:command', command);
   }
 
+  /**
+   * A repository's settings, one set for all its worktrees: saved under its main folder. One saved under a
+   * worktree's folder (before they were shared) is read until the main folder has its own.
+   */
+  private repoSettings(root: string) {
+    const main = mainFolder(root);
+    return this.settings.hasRepo(main) || main === root ? this.settings.repo(main) : this.settings.repo(root);
+  }
+
   private front(): TabEntry | undefined {
     return this.tabs.find((tab) => tab.id === this.active);
   }
@@ -145,9 +155,9 @@ export class Core {
     if (!session) {
       const root = entry.root;
       session = new RepoSession(root, {
-        repoSettings: () => this.settings.repo(root),
+        repoSettings: () => this.repoSettings(root),
         protectedBranches: () => this.settings.get().protectedBranches,
-        fetchMinutes: () => this.settings.repo(root).fetchMinutes ?? this.settings.get().fetchMinutes,
+        fetchMinutes: () => this.repoSettings(root).fetchMinutes ?? this.settings.get().fetchMinutes,
         ghKind: () => this.ghKindFor(root),
         prs: (where) => this.prs.get(where) ?? null,
         refreshPrs: (where) => this.refreshPrs(where),
@@ -306,15 +316,16 @@ export class Core {
     },
     'app:setRepoSetting': async (tab, key, value) => {
       const session = this.tabSession(tab);
-      const next = patchRepoSettings(this.settings.repo(session.root), key, value);
+      const next = patchRepoSettings(this.repoSettings(session.root), key, value);
       if (!next) return;
-      this.settings.setRepo(session.root, next);
+      this.settings.setRepo(mainFolder(session.root), next);
       session.restartFetchTimer();
       this.changed();
       await session.refresh();
     },
     'app:forgetRepo': async (tab) => {
       const session = this.tabSession(tab);
+      this.settings.forgetRepo(mainFolder(session.root));
       this.settings.forgetRepo(session.root);
       this.store.forget(session.root);
       await this.closeTab(tab);

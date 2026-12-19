@@ -346,10 +346,6 @@
   .tag.merged {
     --tone: var(--breaks);
   }
-  .tag.stacked {
-    --tone: var(--breaks);
-    opacity: 0.7;
-  }
   .tag.ok {
     --tone: var(--add);
   }
