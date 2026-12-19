@@ -294,3 +294,18 @@ test('the watcher drops a burst git ignores, and refreshes for one it does not',
   watcher.stop();
   expect(changed).toBe(1);
 });
+
+test("a branch's commits say which were picked with -x, from one read of their messages", async () => {
+  f = fixture();
+  const picked = f.commit('on main', { 'p.txt': 'p\n' });
+  sh(f.repo, 'checkout', '-q', '-b', 'feat', 'main~1');
+  sh(f.repo, 'cherry-pick', '-x', picked);
+  f.commit('plain', { 'q.txt': 'q\n' });
+  sh(f.repo, 'checkout', '-q', 'main');
+  const session = await open(f.repo);
+  const detail = await session.branch('feat');
+  expect(detail?.commits.map((commit) => [commit.subject, commit.pickedFrom])).toEqual([
+    ['plain', null],
+    ['on main', picked],
+  ]);
+});

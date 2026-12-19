@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { onBase, pickedFrom } from '../git/cherry.ts';
 import { changedFiles, commitFiles, fileDiff } from '../git/diff.ts';
 import { layoutLanes } from '../git/lanes.ts';
-import { readCommit, readLog, readMessage, readRange } from '../git/log.ts';
+import { readCommit, readLog, readMessage, readMessages, readRange } from '../git/log.ts';
 import * as ops from '../git/ops.ts';
 import { aheadBehind, baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
 import { cleanMessage, git, gitRaw } from '../git/run.ts';
@@ -284,19 +284,18 @@ export class RepoSession {
     const baseName = branch?.base ?? this.snapshot?.compareWith ?? 'main';
     const base = baseRef(baseName, this.refSet()) ?? baseName;
     const ref = this.refOf(name);
-    const [commits, picks, files] = await Promise.all([
+    const [commits, messages, picks, files] = await Promise.all([
       readRange(this.root, `${base}..${ref}`),
+      readMessages(this.root, `${base}..${ref}`),
       onBase(this.root, base, ref),
       changedFiles(this.root, [`${base}...${ref}`]),
     ]);
-    const withMarks = await Promise.all(
-      commits.map(async (commit) => ({
-        ...commit,
-        // on the base under another commit; found by patch but not matched to one: the same change
-        onBaseAs: picks.has(commit.sha) ? (picks.get(commit.sha) ?? 'same change') : null,
-        pickedFrom: pickedFrom(await readMessage(this.root, commit.sha)),
-      })),
-    );
+    const withMarks = commits.map((commit) => ({
+      ...commit,
+      // on the base under another commit; found by patch but not matched to one: the same change
+      onBaseAs: picks.has(commit.sha) ? (picks.get(commit.sha) ?? 'same change') : null,
+      pickedFrom: pickedFrom(messages.get(commit.sha) ?? ''),
+    }));
     const behind = branch?.behindBase ?? 0;
     return {
       name,

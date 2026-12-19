@@ -43,6 +43,17 @@ export async function readRange(root: string, range: string, limit = 500): Promi
   return records(out).flatMap((record) => parseCommit(record) ?? []);
 }
 
+/** Each commit's whole message in `range`, by sha (one git call, however many commits). */
+export async function readMessages(root: string, range: string, limit = 500): Promise<Map<string, string>> {
+  const out = await git(root, ['log', '-z', '--format=%H' + SEP + '%B', '-n', String(limit), range, '--']);
+  return new Map(
+    records(out).map((record) => {
+      const at = record.indexOf(SEP);
+      return [record.slice(0, at), record.slice(at + 1).trimEnd()];
+    }),
+  );
+}
+
 /** One commit's whole message. */
 export async function readMessage(root: string, sha: string): Promise<string> {
   return (await git(root, ['show', '-s', '--format=%B', sha, '--'])).trimEnd();
