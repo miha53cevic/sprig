@@ -96,6 +96,21 @@ export function select(selection: Selection | null): void {
   }));
 }
 
+/**
+ * A graph row's click: picks it, or, when it's already picked and shown, closes the panel. Only a
+ * single click closes: the second click of a double-click is ignored, so a fast one leaves it open.
+ */
+export function clickSelect(selection: Selection, event: { detail: number }): void {
+  const tab = getState().app?.active;
+  if (tab === undefined) return;
+  const current = getState().selection[tab];
+  const same = current && JSON.stringify(current) === JSON.stringify(selection);
+  if (!same || !getState().panes.detailOpen) return select(selection);
+  if (event.detail !== 1) return;
+  select(null);
+  toggleDetail();
+}
+
 let panesTimer: ReturnType<typeof setTimeout> | undefined;
 export function setPanes(next: Partial<ReturnType<typeof getState>['panes']>): void {
   update((state) => ({ panes: { ...state.panes, ...next } }));

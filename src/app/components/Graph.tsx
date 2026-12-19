@@ -11,7 +11,7 @@ import type { Branch, GraphRow, RepoSnapshot } from '../../shared/types.ts';
 import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { PANE_WIDTHS } from '../../shared/contract.ts';
-import { loadMore, openBranchMenu, select, setPanes, switchTo } from '../actions.ts';
+import { clickSelect, loadMore, openBranchMenu, select, setPanes, switchTo } from '../actions.ts';
 import { ago, plural, short } from '../format.ts';
 import { columnWidth, dotX, laneX, naturalWidth } from '../graphColumn.ts';
 import { update, useFront, useStore, type Selection } from '../store.ts';
@@ -167,7 +167,7 @@ export function Graph() {
                   key='wip'
                   className={selection?.kind === 'wip' ? 'grow-row wip sel' : 'grow-row wip'}
                   style={style}
-                  onClick={() => select({ kind: 'wip' })}
+                  onClick={(event) => clickSelect({ kind: 'wip' }, event)}
                 >
                   <svg className='lanes' width={width} height={ROW}>
                     <line
@@ -212,7 +212,7 @@ export function Graph() {
                 key={commit.sha}
                 className={selection?.kind === 'commit' && selection.sha === commit.sha ? 'grow-row sel' : 'grow-row'}
                 style={style}
-                onClick={() => select({ kind: 'commit', sha: commit.sha })}
+                onClick={(event) => clickSelect({ kind: 'commit', sha: commit.sha }, event)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   update({ menu: { x: event.clientX, y: event.clientY, target: { kind: 'commit', sha: commit.sha } } });
