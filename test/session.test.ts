@@ -309,3 +309,33 @@ test("a branch's commits say which were picked with -x, from one read of their m
     ['on main', picked],
   ]);
 });
+
+test('a rebase that stops in another worktree says which', async () => {
+  f = fixture();
+  sh(f.repo, 'checkout', '-q', '-b', 'feat');
+  f.commit('feat side', { 'README.md': 'feat\n' });
+  sh(f.repo, 'checkout', '-q', 'main');
+  f.commit('main side', { 'README.md': 'main\n' });
+  const tree = join(f.dir, 'tree');
+  sh(f.repo, 'worktree', 'add', '-q', tree, 'feat');
+  const session = await open(f.repo);
+  expect(await session.drop('feat', 'main', 'rebase')).toEqual({
+    ok: false,
+    code: 'conflicts',
+    error: 'Stopped for conflicts in 1 file in tree.',
+  });
+});
+
+test('a pull that stops for conflicts here says so, not git', async () => {
+  f = fixture();
+  const other = otherClone();
+  f.commit('theirs', { 'README.md': 'theirs\n' }, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  f.commit('mine', { 'README.md': 'mine\n' });
+  const session = await open(f.repo);
+  expect(await session.pull('main', 'merge')).toEqual({
+    ok: false,
+    code: 'conflicts',
+    error: 'Stopped for conflicts in 1 file.',
+  });
+});

@@ -536,7 +536,14 @@ export class RepoSession {
         if (mode === 'ff' && (await ops.hasDiverged(cwd))) {
           return { ok: false, code: 'diverged', error: `${name} has diverged from origin.` };
         }
-        const undo = await ops.pullCurrent(cwd, mode);
+        let undo: ops.Undo;
+        try {
+          undo = await ops.pullCurrent(cwd, mode);
+        } catch (error) {
+          const stopped = await this.stoppedFor(cwd);
+          if (stopped) return stopped;
+          throw error;
+        }
         return this.done(`Pulled ${name}`, { label: 'pull ' + name, run: undo });
       }
       try {
@@ -673,16 +680,26 @@ export class RepoSession {
         const undo = await ops.fastForward(this.root, b, 'refs/heads/' + a, this.where(b));
         return this.done(`Fast-forwarded ${b} to ${a}`, { label: 'fast-forward', run: undo });
       } catch (error) {
-        const operation = await readOperation(this.where(kind === 'rebase' ? a : b) ?? this.root).catch(() => null);
-        if (operation)
-          return {
-            ok: false,
-            code: 'conflicts',
-            error: `Stopped for conflicts in ${plural(operation.conflicts.length, 'file')}.`,
-          };
+        const stopped = await this.stoppedFor(this.where(kind === 'rebase' ? a : b) ?? this.root);
+        if (stopped) return stopped;
         throw error;
       }
     });
+  }
+
+  /**
+   * A rebase or merge that stopped in `where` for conflicts: what the bar says, or null when nothing stopped
+   * there. Another worktree is named: the banner is only for this folder, and that worktree's tab has its own.
+   */
+  private async stoppedFor(where: string): Promise<WriteResult | null> {
+    const operation = await readOperation(where).catch(() => null);
+    if (!operation) return null;
+    const elsewhere = where === this.root ? '' : ` in ${worktreeName(this.root, where)}`;
+    return {
+      ok: false,
+      code: 'conflicts',
+      error: `Stopped for conflicts in ${plural(operation.conflicts.length, 'file')}${elsewhere}.`,
+    };
   }
 
   operation(action: 'continue' | 'skip' | 'abort'): Promise<WriteResult> {
