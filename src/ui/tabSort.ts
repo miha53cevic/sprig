@@ -64,13 +64,15 @@ export function startTabDrag(event: PointerEvent, tab: HTMLElement, options: Tab
       rects[rects.length - 1]!.right - own.right,
     );
     tab.style.transform = `translateX(${cssPx(offset)}px)`;
-    const middle = own.left + own.width / 2 + offset;
+    // its leading edge at or past a tab's middle: held against the row's end (its edge on the last tab's),
+    // it reaches the last place whatever the two tabs' widths. Its own middle wouldn't when it's the wider
+    const left = own.left + offset;
+    const right = own.right + offset;
     to = from;
     rects.forEach((rect, index) => {
       const theirs = rect.left + rect.width / 2;
-      // at or past a tab's middle: held against the row's end, it still reaches the last place
-      if (index < from && middle <= theirs) to = Math.min(to, index);
-      if (index > from && middle >= theirs) to = Math.max(to, index);
+      if (index < from && left <= theirs) to = Math.min(to, index);
+      if (index > from && right >= theirs) to = Math.max(to, index);
     });
     tabs.forEach((other, index) => {
       if (other === tab) return;
