@@ -42,7 +42,7 @@ import type {
   Worktree,
   WorktreeCandidate,
 } from '../shared/types.ts';
-import { branchCandidates, worktreeCandidates } from './cleanup.ts';
+import { branchCandidates, originCopy, worktreeCandidates } from './cleanup.ts';
 import { Watcher } from './watch.ts';
 
 /** How long an Undo stays offered (the page shows it in the bar as long) */
@@ -468,23 +468,24 @@ export class RepoSession {
       lost,
       lostWithOrigin: await this.lostWithOrigin(branch, lost),
       worktree: branch.worktree,
-      onOrigin: !!branch.upstream && !branch.upstreamGone,
+      onOrigin: !!originCopy(branch),
       pr: branch.pr?.number ?? null,
     };
   }
 
   /** What a delete also on origin would lose: origin's copy is no copy then. A merged branch's work is in its base. */
   private async lostWithOrigin(branch: Branch, lost: string[]): Promise<string[]> {
-    if (!branch.upstream || branch.upstreamGone || branch.state === 'merged') return lost;
-    return ops.unmergedCommits(this.root, branch.name, ['refs/remotes/' + branch.upstream]);
+    const copy = originCopy(branch);
+    if (!copy || branch.state === 'merged') return lost;
+    return ops.unmergedCommits(this.root, branch.name, ['refs/remotes/' + copy]);
   }
 
   delete(name: string, force: boolean, alsoRemote: boolean): Promise<WriteResult> {
     return this.write(async () => {
       const branch = this.needBranch(name);
       if (branch.head) return { ok: false, error: `Switch away from ${name} first.` };
-      const onOrigin = alsoRemote && !!branch.upstream && !branch.upstreamGone;
-      if (onOrigin && !force && (await this.lostWithOrigin(branch, [])).length) {
+      const copy = alsoRemote ? originCopy(branch) : null;
+      if (copy && !force && (await this.lostWithOrigin(branch, [])).length) {
         return { ok: false, error: `${name} has commits only here and on origin: delete it anyway to lose them.` };
       }
       const undos: (() => Promise<void>)[] = [];
@@ -498,8 +499,8 @@ export class RepoSession {
       }
       undos.push(await ops.deleteBranch(this.root, name, force));
       let remoteNote = '';
-      if (onOrigin && branch.upstream) {
-        await ops.deleteRemoteBranch(this.root, branch.upstream);
+      if (copy) {
+        await ops.deleteRemoteBranch(this.root, copy);
         remoteNote = ' and on origin';
       }
       return this.done(`Deleted ${name}${remoteNote}`, { label: 'delete ' + name, run: undoAll(undos) });
@@ -530,7 +531,7 @@ export class RepoSession {
         return this.done(`Pulled ${name}`, { label: 'pull ' + name, run: undo });
       }
       try {
-        const undo = await ops.pullOther(this.root, name);
+        const undo = await ops.pullOther(this.root, name, branch.upstream);
         return this.done(`Pulled ${name}`, { label: 'pull ' + name, run: undo });
       } catch (error) {
         if (/non-fast-forward|rejected/.test(message(error))) {
@@ -548,7 +549,8 @@ export class RepoSession {
   async pushPreview(name: string): Promise<PushPreview | null> {
     const branch = this.branchNamed(name);
     if (!branch) return null;
-    const force = !!branch.upstream && !branch.upstreamGone && branch.behind > 0 && branch.ahead > 0;
+    // diverged from its own copy on origin: an upstream by another name is no copy a push replaces
+    const force = !!originCopy(branch) && branch.behind > 0 && branch.ahead > 0;
     return { name, force, ahead: branch.ahead, lost: force ? await ops.lostOnForcePush(this.root, name) : [] };
   }
 
@@ -745,10 +747,9 @@ export class RepoSession {
         try {
           if (candidate.worktree) await ops.removeWorktree(this.root, candidate.worktree, false);
           undos.push(await ops.deleteBranch(this.root, name, true));
-          if (alsoRemote && candidate.onOrigin) {
-            const branch = this.branchNamed(name);
-            if (branch?.upstream) await ops.deleteRemoteBranch(this.root, branch.upstream);
-          }
+          const branch = this.branchNamed(name);
+          const copy = branch && originCopy(branch);
+          if (alsoRemote && candidate.onOrigin && copy) await ops.deleteRemoteBranch(this.root, copy);
           done++;
         } catch (error) {
           failed.push(`${name}: ${message(error)}`);

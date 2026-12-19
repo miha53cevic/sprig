@@ -4,7 +4,14 @@
 
 import { worktreeName } from '../shared/paths.ts';
 import { plural } from '../shared/plural.ts';
-import type { BranchCandidate, CleanupPreview, RepoSnapshot, WorktreeCandidate } from '../shared/types.ts';
+import type { Branch, BranchCandidate, CleanupPreview, RepoSnapshot, WorktreeCandidate } from '../shared/types.ts';
+
+/**
+ * The branch's own copy on origin (`origin/<its name>`), or null. An upstream by another name is where it
+ * came from (`git switch -c fix origin/develop` tracks develop), never something a delete may take.
+ */
+export const originCopy = (branch: Branch): string | null =>
+  branch.upstream === 'origin/' + branch.name && !branch.upstreamGone ? branch.upstream : null;
 
 const dirtyWorktree = (snapshot: RepoSnapshot, path: string | null) =>
   path ? (snapshot.worktrees.find((worktree) => worktree.path === path)?.dirty ?? 0) > 0 : false;
@@ -19,7 +26,7 @@ export function branchCandidates(snapshot: RepoSnapshot, lostCommits: (name: str
       continue;
     }
     // the PR is in the row's label, so the reason leaves it out
-    const where = branch.upstreamGone ? 'deleted on origin' : branch.upstream ? 'on origin' : 'never pushed';
+    const where = branch.upstreamGone ? 'deleted on origin' : originCopy(branch) ? 'on origin' : 'never pushed';
     const lost = branch.state === 'merged' ? [] : lostCommits(branch.name);
     let reason: string;
     if (branch.state === 'merged') {
@@ -35,7 +42,7 @@ export function branchCandidates(snapshot: RepoSnapshot, lostCommits: (name: str
       reason,
       lost,
       worktree: branch.worktree,
-      onOrigin: !!branch.upstream && !branch.upstreamGone,
+      onOrigin: !!originCopy(branch),
       state: branch.state,
       pr: branch.pr?.number ?? null,
     });

@@ -145,11 +145,15 @@ export async function hasDiverged(cwd: string): Promise<boolean> {
   return ahead > 0 && behind > 0;
 }
 
-/** A branch that isn't checked out, fast-forwarded to origin's (refuses anything else). */
-export async function pullOther(cwd: string, branch: string): Promise<Undo> {
+/** A branch that isn't checked out, fast-forwarded to its upstream (`origin/x`; refuses anything else). */
+export async function pullOther(cwd: string, branch: string, upstream: string): Promise<Undo> {
   checkName(branch);
+  const slash = upstream.indexOf('/');
+  const remote = upstream.slice(0, slash);
+  const from = upstream.slice(slash + 1);
+  checkName(from);
   const before = await revParse(cwd, 'refs/heads/' + branch);
-  await gitWrite(cwd, ['fetch', '--quiet', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], {
+  await gitWrite(cwd, ['fetch', '--quiet', remote, `refs/heads/${from}:refs/heads/${branch}`], {
     timeout: 120_000,
   });
   return async () => {

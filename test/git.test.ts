@@ -367,7 +367,7 @@ describe('writes', () => {
     sh(clone, 'checkout', '-q', 'other');
     f.commit('elsewhere', { 'e.txt': 'e' }, clone);
     sh(clone, 'push', '-q', 'origin', 'other');
-    const undo = await pullOther(f.repo, 'other');
+    const undo = await pullOther(f.repo, 'other', 'origin/other');
     expect(sh(f.repo, 'log', '-1', '--format=%s', 'other').trim()).toBe('elsewhere');
     await undo();
     expect(sh(f.repo, 'log', '-1', '--format=%s', 'other').trim()).toBe('init');

@@ -191,3 +191,38 @@ test('delete also on origin: a merged PR is no loss', async () => {
   expect(session.snapshot?.branches.find((branch) => branch.name === 'feat')?.state).toBe('merged');
   expect((await session.deletePreview('feat'))?.lostWithOrigin).toEqual([]);
 });
+
+/** develop on origin only, and fix made from it the way git sets it up: tracking origin/develop */
+function fixFromDevelop(): void {
+  sh(f.repo, 'checkout', '-q', '-b', 'develop');
+  f.commit('on develop');
+  sh(f.repo, 'push', '-q', '-u', 'origin', 'develop');
+  sh(f.repo, 'checkout', '-q', 'main');
+  sh(f.repo, 'branch', '-q', '-D', 'develop');
+  sh(f.repo, 'switch', '-q', '-c', 'fix', 'origin/develop');
+  f.commit('on fix');
+  sh(f.repo, 'checkout', '-q', 'main');
+}
+
+test("an upstream by another name isn't the branch's copy: delete and the cleanup leave origin's develop", async () => {
+  f = fixture();
+  fixFromDevelop();
+  const session = await open(f.repo);
+  expect((await session.deletePreview('fix'))?.onOrigin).toBe(false);
+  expect(await session.delete('fix', true, true)).toMatchObject({ ok: true, message: 'Deleted fix' });
+  expect(sh(f.origin, 'branch', '--list', 'develop')).not.toBe('');
+});
+
+test("a push of a branch tracking another name doesn't ask to force", async () => {
+  f = fixture();
+  fixFromDevelop();
+  sh(f.repo, 'checkout', '-q', 'main');
+  const other = otherClone();
+  sh(other, 'checkout', '-q', 'develop');
+  f.commit('more on develop', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'develop');
+  sh(f.repo, 'fetch', '-q');
+  const session = await open(f.repo);
+  expect(session.snapshot?.branches.find((branch) => branch.name === 'fix')).toMatchObject({ ahead: 1, behind: 1 });
+  expect((await session.pushPreview('fix'))?.force).toBe(false);
+});
