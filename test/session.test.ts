@@ -2,6 +2,7 @@
 // fast-forward), where each runs, and why one can't.
 
 import { afterEach, expect, test } from 'bun:test';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RepoSession, type SessionHost } from '../src/repo/session.ts';
 import { DEFAULT_REPO_SETTINGS } from '../src/shared/settings.ts';
@@ -225,4 +226,17 @@ test("a push of a branch tracking another name doesn't ask to force", async () =
   const session = await open(f.repo);
   expect(session.snapshot?.branches.find((branch) => branch.name === 'fix')).toMatchObject({ ahead: 1, behind: 1 });
   expect((await session.pushPreview('fix'))?.force).toBe(false);
+});
+
+test('origin refusing the delete keeps the local Undo', async () => {
+  f = fixture();
+  pushedFeat();
+  writeFileSync(join(f.origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "no deletes" >&2\nexit 1\n', { mode: 0o755 });
+  const session = await open(f.repo);
+  const result = await session.delete('feat', true, true);
+  expect(result).toMatchObject({ ok: true });
+  expect(result.ok && result.message).toStartWith('Deleted feat · origin kept it');
+  expect(sh(f.origin, 'branch', '--list', 'feat')).not.toBe('');
+  expect(await session.undo(result.ok ? result.undo! : 0)).toMatchObject({ ok: true });
+  expect(sh(f.repo, 'branch', '--list', 'feat')).not.toBe('');
 });

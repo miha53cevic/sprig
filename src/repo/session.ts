@@ -500,8 +500,13 @@ export class RepoSession {
       undos.push(await ops.deleteBranch(this.root, name, force));
       let remoteNote = '';
       if (copy) {
-        await ops.deleteRemoteBranch(this.root, copy);
-        remoteNote = ' and on origin';
+        // the local delete stands either way: its Undo goes with what origin said
+        try {
+          await ops.deleteRemoteBranch(this.root, copy);
+          remoteNote = ' and on origin';
+        } catch (error) {
+          remoteNote = ` · origin kept it: ${message(error)}`;
+        }
       }
       return this.done(`Deleted ${name}${remoteNote}`, { label: 'delete ' + name, run: undoAll(undos) });
     });
