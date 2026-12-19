@@ -98,6 +98,8 @@ export class RepoSession {
   private fetchError: string | null = null;
   private branchFetchedAt = new Map<string, number>();
   private active = false;
+  /** the tab closed: a read still running ends quietly, its folder may be gone */
+  private disposed = false;
 
   constructor(root: string, host: SessionHost) {
     this.root = root;
@@ -137,6 +139,7 @@ export class RepoSession {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.deactivate();
     this.watcher = null;
   }
@@ -159,6 +162,7 @@ export class RepoSession {
 
   /** Reads everything again; a refresh asked for while one runs runs once more after it. */
   refresh(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     if (this.refreshing) {
       this.again = true;
       return this.refreshing;
@@ -167,12 +171,14 @@ export class RepoSession {
       do {
         this.again = false;
         try {
-          this.snapshot = await this.read();
-          this.host.changed(this.snapshot);
+          const snapshot = await this.read();
+          if (this.disposed) return;
+          this.snapshot = snapshot;
+          this.host.changed(snapshot);
         } catch (error) {
-          console.error('sprig: refresh failed', error);
+          if (!this.disposed) console.error('sprig: refresh failed', error);
         }
-      } while (this.again);
+      } while (this.again && !this.disposed);
     })().finally(() => {
       this.refreshing = null;
     });
