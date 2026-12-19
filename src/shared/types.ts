@@ -9,6 +9,8 @@ export interface Pr {
   state: PrState;
   /** The branch the PR goes into */
   base: string;
+  /** Its last commit: a merged PR speaks only for a branch at it or behind it */
+  head: string;
   url: string;
 }
 

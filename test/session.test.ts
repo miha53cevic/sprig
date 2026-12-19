@@ -187,7 +187,13 @@ test('delete also on origin: commits only there are what it would lose, and it a
 test('delete also on origin: a merged PR is no loss', async () => {
   f = fixture();
   pushedFeat();
-  const pr = { number: 1, state: 'merged' as const, base: 'main', url: '' };
+  const pr = {
+    number: 1,
+    state: 'merged' as const,
+    base: 'main',
+    head: sh(f.repo, 'rev-parse', 'feat').trim(),
+    url: '',
+  };
   const session = await open(f.repo, { prs: () => new Map([['feat', pr]]) });
   expect(session.snapshot?.branches.find((branch) => branch.name === 'feat')?.state).toBe('merged');
   expect((await session.deletePreview('feat'))?.lostWithOrigin).toEqual([]);

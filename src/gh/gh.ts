@@ -59,7 +59,7 @@ export async function githubRepo(cwd: string): Promise<{ owner: string; repo: st
 
 const STATE: Record<string, PrState> = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' };
 
-/** `gh pr list --json …` → the latest PR for each head branch. */
+/** `gh pr list --json …` → the latest PR for each head branch of this repository (not forks'). */
 export function parsePrs(raw: unknown): Map<string, Pr> {
   const prs = new Map<string, Pr>();
   if (!Array.isArray(raw)) return prs;
@@ -69,12 +69,17 @@ export function parsePrs(raw: unknown): Map<string, Pr> {
     const number = entry?.number;
     const state = STATE[String(entry?.state)];
     const url = entry?.url;
+    const sha = entry?.headRefOid;
+    // a fork's PR: its head branch is someone else's, whatever it's called here
+    if (entry?.isCrossRepository !== false) continue;
+    if (typeof sha !== 'string' || !/^[0-9a-f]{40,64}$/.test(sha)) continue;
     if (typeof head !== 'string' || typeof base !== 'string' || !Number.isInteger(number) || !state) continue;
     if (typeof url !== 'string' || !url.startsWith('https://github.com/')) continue;
     const pr: Pr = {
       number: number as number,
       state: state === 'open' && entry.isDraft === true ? 'draft' : state,
       base,
+      head: sha,
       url,
     };
     // an open PR wins over closed or merged ones; among the same kind, the newest
@@ -98,7 +103,7 @@ export async function listPrs(cwd: string, repo: { owner: string; repo: string }
       '--limit',
       '100',
       '--json',
-      'number,headRefName,baseRefName,state,isDraft,url',
+      'number,headRefName,headRefOid,isCrossRepository,baseRefName,state,isDraft,url',
     ],
     cwd,
   );

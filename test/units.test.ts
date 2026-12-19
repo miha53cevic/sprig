@@ -145,6 +145,8 @@ test('gh: remotes and PR lists', () => {
       baseRefName: 'main',
       state: 'CLOSED',
       isDraft: false,
+      headRefOid: 'a'.repeat(40),
+      isCrossRepository: false,
       url: 'https://github.com/me/sprig/pull/3',
     },
     {
@@ -153,6 +155,8 @@ test('gh: remotes and PR lists', () => {
       baseRefName: 'main',
       state: 'OPEN',
       isDraft: true,
+      headRefOid: 'b'.repeat(40),
+      isCrossRepository: false,
       url: 'https://github.com/me/sprig/pull/5',
     },
     {
@@ -161,12 +165,25 @@ test('gh: remotes and PR lists', () => {
       baseRefName: 'feat',
       state: 'MERGED',
       isDraft: false,
+      headRefOid: 'c'.repeat(40),
+      isCrossRepository: false,
       url: 'https://github.com/me/sprig/pull/9',
+    },
+    {
+      number: 11,
+      headRefName: 'patch-1',
+      baseRefName: 'main',
+      state: 'MERGED',
+      isDraft: false,
+      headRefOid: 'd'.repeat(40),
+      isCrossRepository: true,
+      url: 'https://github.com/me/sprig/pull/11',
     },
     { bogus: true },
   ]);
   expect(prs.get('feat')).toMatchObject({ number: 5, state: 'draft' });
-  expect(prs.get('old')).toMatchObject({ number: 9, state: 'merged', base: 'feat' });
+  expect(prs.get('old')).toMatchObject({ number: 9, state: 'merged', base: 'feat', head: 'c'.repeat(40) });
+  // a fork's PR names someone else's branch
   expect(prs.size).toBe(2);
 });
 

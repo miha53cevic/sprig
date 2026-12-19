@@ -90,6 +90,12 @@ export function parseTrack(track: string): { ahead: number; behind: number; gone
   };
 }
 
+/** Whether `sha` is `head` or behind it. */
+async function upTo(root: string, sha: string, head: string): Promise<boolean> {
+  if (sha === head) return true;
+  return (await gitRaw(root, ['merge-base', '--is-ancestor', sha, head])).code === 0;
+}
+
 /** The local branches whose tip is in `target`. */
 export async function mergedInto(root: string, target: string): Promise<Set<string>> {
   const result = await gitRaw(root, [
@@ -159,7 +165,10 @@ export async function readBranches(
       const upstream = ref.upstream.startsWith('refs/remotes/') ? ref.upstream.slice('refs/remotes/'.length) : null;
       const track = parseTrack(ref.track);
       const isBase = inputs.mergedInto.includes(name);
-      const latest = inputs.prs.get(name) ?? null;
+      const named = inputs.prs.get(name) ?? null;
+      // a merged PR by this name speaks for the branch only up to its head: new work since (or a name used
+      // again) is no merge. A head that isn't here can't be checked, so it doesn't count.
+      const latest = named?.state === 'merged' && !(await upTo(root, ref.sha, named.head)) ? null : named;
       const open = !!latest && (latest.state === 'open' || latest.state === 'draft');
       // a base branch's merged or closed PR is an old promotion, not where the branch stands now
       const pr = isBase && !open ? null : latest;

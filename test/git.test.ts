@@ -93,15 +93,16 @@ describe('branch states', () => {
     sh(f.repo, 'checkout', '-q', '-b', 'feat/stacked');
     f.commit('stacked');
     sh(f.repo, 'checkout', '-q', 'main');
-    const pr = (base: string, n: number): Pr => ({
+    const pr = (base: string, n: number, head: string): Pr => ({
       number: n,
       state: 'merged',
       base,
+      head: sh(f.repo, 'rev-parse', head).trim(),
       url: 'https://github.com/o/r/pull/' + n,
     });
     const prs = new Map([
-      ['feat/squashed', pr('main', 1)],
-      ['feat/stacked', pr('feat/squashed', 2)],
+      ['feat/squashed', pr('main', 1, 'feat/squashed')],
+      ['feat/stacked', pr('feat/squashed', 2, 'feat/stacked')],
     ]);
     const { branches } = await readBranches(f.repo, inputs(prs));
     const by = Object.fromEntries(branches.map((branch) => [branch.name, branch]));
@@ -110,8 +111,23 @@ describe('branch states', () => {
     expect(by['feat/stacked']!.stackedInto).toBe('feat/squashed');
   });
 
+  test("a merged PR doesn't speak for commits past its head, or a head that isn't here", async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'fix-ci');
+    const head = f.commit('the PR');
+    f.commit('new work, same name');
+    sh(f.repo, 'checkout', '-q', 'main');
+    const pr = (sha: string): Pr => ({ number: 1, state: 'merged', base: 'main', head: sha, url: '' });
+    const state = async (sha: string) =>
+      (await readBranches(f.repo, inputs(new Map([['fix-ci', pr(sha)]])))).branches.find(
+        (branch) => branch.name === 'fix-ci',
+      );
+    expect(await state(head)).toMatchObject({ state: 'open', pr: null });
+    expect(await state('f'.repeat(40))).toMatchObject({ state: 'open', pr: null });
+    expect((await state(sh(f.repo, 'rev-parse', 'fix-ci').trim()))?.state).toBe('merged');
+  });
+
   test('the table, as a function', () => {
-    const merged: Pr = { number: 1, state: 'merged', base: 'develop', url: '' };
+    const merged: Pr = { number: 1, state: 'merged', base: 'develop', head: '', url: '' };
     expect(branchState({ merged: true, pr: null, mergedInto: ['main'], upstreamGone: true }).state).toBe('merged');
     expect(branchState({ merged: false, pr: merged, mergedInto: ['main', 'develop'], upstreamGone: true }).state).toBe(
       'merged',
@@ -142,7 +158,9 @@ describe('branch states', () => {
     f.commit('dev');
     sh(f.repo, 'checkout', '-q', '-b', 'feat/on-dev');
     f.commit('on dev');
-    const prs = new Map<string, Pr>([['feat/on-dev', { number: 3, state: 'open', base: 'develop', url: '' }]]);
+    const prs = new Map<string, Pr>([
+      ['feat/on-dev', { number: 3, state: 'open', base: 'develop', head: '', url: '' }],
+    ]);
     const { branches } = await readBranches(f.repo, inputs(prs));
     const branch = branches.find((entry) => entry.name === 'feat/on-dev')!;
     expect(branch.base).toBe('develop');
@@ -157,11 +175,17 @@ describe('branch states', () => {
     sh(f.repo, 'checkout', '-q', '-b', 'feat/done');
     f.commit('done');
     sh(f.repo, 'checkout', '-q', 'main');
-    const pr = (state: Pr['state'], base: string, number: number): Pr => ({ number, state, base, url: '' });
+    const pr = (state: Pr['state'], base: string, number: number, head: string): Pr => ({
+      number,
+      state,
+      base,
+      head: sh(f.repo, 'rev-parse', head).trim(),
+      url: '',
+    });
     const prs = new Map<string, Pr>([
-      ['staging', pr('merged', 'main', 1)],
-      ['qa', pr('open', 'staging', 2)],
-      ['feat/done', pr('merged', 'qa', 3)],
+      ['staging', pr('merged', 'main', 1, 'staging')],
+      ['qa', pr('open', 'staging', 2, 'qa')],
+      ['feat/done', pr('merged', 'qa', 3, 'feat/done')],
     ]);
     const { branches } = await readBranches(f.repo, { ...inputs(prs), mergedInto: ['main', 'staging', 'qa'] });
     const by = Object.fromEntries(branches.map((branch) => [branch.name, branch]));
