@@ -1,7 +1,7 @@
 // What's left uncommitted in a folder: staged and unstaged files (porcelain v2), with their line
 // counts (numstat), and any rebase or merge stopped there. Read-only: sprig never stages.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChangeStatus, FileChange, Operation, StatusDetail } from '../shared/types.ts';
 import { git, gitRaw, splitZ } from './run.ts';
@@ -81,8 +81,11 @@ export async function readStatus(cwd: string): Promise<StatusDetail> {
     unstaged: withCounts(parsed.unstaged, parseNumstat(unstagedCounts.stdout)).map((file) => {
       if (file.status !== '?') return file;
       try {
+        // the size first: a big untracked file (a dump, a video) isn't read only to say it's big
+        const size = statSync(join(cwd, file.path)).size;
+        if (size > 2_000_000) return file;
         const text = readFileSync(join(cwd, file.path));
-        if (text.length > 2_000_000 || text.includes(0)) return file;
+        if (text.includes(0)) return file;
         const count = text.toString('utf8').split('\n').length - (text.at(-1) === 10 ? 1 : 0);
         return { ...file, add: count, del: 0 };
       } catch {
@@ -97,12 +100,23 @@ export const changedPaths = (status: StatusDetail): string[] => [
   ...new Set([...status.staged, ...status.unstaged].map((file) => file.path)),
 ];
 
-/** How many files are left uncommitted in a folder; null when the folder is gone. */
-export async function dirtyCount(cwd: string): Promise<number | null> {
+/**
+ * How many files are left uncommitted in a folder, from git status alone (no counts, no file reads); null
+ * when the folder is gone. `untracked: 'all'` counts each file in a new folder, as the Changes panel lists them.
+ */
+export async function dirtyCount(cwd: string, untracked: 'normal' | 'all' = 'normal'): Promise<number | null> {
   if (!existsSync(cwd)) return null;
-  const result = await gitRaw(cwd, ['status', '--porcelain=v2', '-z', '--untracked-files=normal']);
+  const result = await gitRaw(cwd, ['status', '--porcelain=v2', '-z', '--untracked-files=' + untracked]);
   if (result.code !== 0) return null;
   return changedPaths(parseStatus(result.stdout)).length;
+}
+
+/** How many of these paths git ignores (a tracked file never is). */
+export async function ignoredCount(cwd: string, paths: string[]): Promise<number> {
+  const result = await gitRaw(cwd, ['check-ignore', '-z', '--stdin'], { input: paths.join('\0') + '\0' });
+  // 1: none of them
+  if (result.code !== 0 && result.code !== 1) throw new Error(result.stderr);
+  return splitZ(result.stdout).length;
 }
 
 const readText = (file: string) => {

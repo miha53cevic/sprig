@@ -4,7 +4,9 @@
 import { afterEach, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ignoredCount } from '../src/git/status.ts';
 import { RepoSession, type SessionHost } from '../src/repo/session.ts';
+import { Watcher } from '../src/repo/watch.ts';
 import { DEFAULT_REPO_SETTINGS } from '../src/shared/settings.ts';
 import { fixture, sh, type Fixture } from './helpers.ts';
 
@@ -266,4 +268,29 @@ test('a force push takes only what its question listed: a fetch since makes it a
   const again = await session.pushPreview('main');
   expect(again?.lost).toHaveLength(2);
   expect(await session.push('main', true, again!.originSha)).toMatchObject({ ok: true });
+});
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('the watcher drops a burst git ignores, and refreshes for one it does not', async () => {
+  f = fixture();
+  f.write('.gitignore', 'dist/\n');
+  f.write('dist/old.js', 'x');
+  let changed = 0;
+  const watcher = new Watcher(
+    [{ path: f.repo, prefix: '' }],
+    () => void changed++,
+    (paths) => ignoredCount(f.repo, paths),
+  );
+  watcher.start();
+  await wait(800);
+  changed = 0;
+  f.write('dist/app.js', 'built');
+  f.write('dist/app.js.map', 'built');
+  await wait(1500);
+  expect(changed).toBe(0);
+  f.write('src.ts', 'mine');
+  for (let tries = 0; tries < 30 && !changed; tries++) await wait(100);
+  watcher.stop();
+  expect(changed).toBe(1);
 });

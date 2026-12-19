@@ -13,7 +13,7 @@ import * as ops from '../git/ops.ts';
 import { aheadBehind, baseRef, defaultBranch, readBranches, readRefs, readTags } from '../git/refs.ts';
 import { cleanMessage, git, gitRaw } from '../git/run.ts';
 import { dropStash, readStashes, restoreStash, stashFiles } from '../git/stashes.ts';
-import { changedPaths, readOperation, readStatus } from '../git/status.ts';
+import { changedPaths, dirtyCount, ignoredCount, readOperation, readStatus } from '../git/status.ts';
 import { readWorktrees } from '../git/worktrees.ts';
 import type {
   DeletePreview,
@@ -113,9 +113,14 @@ export class RepoSession {
     this.active = true;
     if (!this.watcher) {
       const common = await gitRaw(this.root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-      const folders = [this.root];
-      if (common.code === 0 && !common.stdout.trim().startsWith(this.root + '/')) folders.push(common.stdout.trim());
-      this.watcher = new Watcher(folders, () => void this.refresh());
+      const folders = [{ path: this.root, prefix: '' }];
+      if (common.code === 0 && !common.stdout.trim().startsWith(this.root + '/'))
+        folders.push({ path: common.stdout.trim(), prefix: '.git/' });
+      this.watcher = new Watcher(
+        folders,
+        () => void this.refresh(),
+        (paths) => ignoredCount(this.root, paths),
+      );
     }
     this.watcher.start();
     this.restartFetchTimer();
@@ -183,11 +188,11 @@ export class RepoSession {
     const compareWith = settings.compareWith ?? fallback ?? 'main';
     const prs = this.host.prs(this.root) ?? new Map();
     const protectedNames = [...new Set([...this.host.protectedBranches(), ...settings.protectedBranches])];
-    const [{ branches, remotes }, stashes, tags, status, operation, headRaw, origin] = await Promise.all([
+    const [{ branches, remotes }, stashes, tags, uncommitted, operation, headRaw, origin] = await Promise.all([
       readBranches(this.root, { mergedInto, compareWith, prs, protectedNames }, raw),
       readStashes(this.root),
       readTags(this.root),
-      readStatus(this.root),
+      dirtyCount(this.root, 'all'),
       readOperation(this.root),
       gitRaw(this.root, ['rev-parse', 'HEAD']),
       gitRaw(this.root, ['remote', 'get-url', 'origin']),
@@ -208,7 +213,7 @@ export class RepoSession {
       worktrees,
       stashes,
       tags,
-      uncommitted: changedPaths(status).length,
+      uncommitted: uncommitted ?? 0,
       operation,
       fetchedAt: this.fetchedAt,
       fetching: this.fetching,
