@@ -12,7 +12,8 @@ import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
 import { PANE_WIDTHS } from '../../shared/contract.ts';
 import { clickSelect, loadMore, openBranchMenu, select, setPanes, switchTo } from '../actions.ts';
-import { ago, plural, short } from '../format.ts';
+import { dragEdge } from '../drag.ts';
+import { ago, plural, short, worktreeName } from '../format.ts';
 import { columnWidth, dotX, laneX, naturalWidth } from '../graphColumn.ts';
 import { update, useFront, useStore, type Selection } from '../store.ts';
 import { PrMark } from './Sidebar.tsx';
@@ -32,8 +33,10 @@ interface Chip {
   head: boolean;
   /** ahead/behind its upstream */
   counts: string;
-  /** The local branch behind it: its worktree and PR */
+  /** The local branch behind it: its PR */
   branch: Branch | null;
+  /** The worktree it's checked out in, by its name */
+  worktree: string | null;
 }
 
 /** The branches at each commit: local ones, and origin's where no local branch of that name sits too. */
@@ -50,16 +53,17 @@ function chipsBySha(snapshot: RepoSnapshot): Map<string, Chip[]> {
     const counts = branch.upstream
       ? [branch.ahead && `↑${branch.ahead}`, branch.behind && `↓${branch.behind}`].filter(Boolean).join(' ')
       : '';
-    add(branch.sha, { name: branch.name, remote: false, tag: false, head: branch.head, counts, branch });
+    const worktree = branch.worktree ? worktreeName(snapshot.root, branch.worktree) : null;
+    add(branch.sha, { name: branch.name, remote: false, tag: false, head: branch.head, counts, branch, worktree });
   }
+  const none = { head: false, counts: '', branch: null, worktree: null };
   for (const remote of snapshot.remotes) {
-    if (remote.name.endsWith('/HEAD') || localAt.has(remote.short + '@' + remote.sha)) continue;
-    add(remote.sha, { name: remote.name, remote: true, tag: false, head: false, counts: '', branch: null });
+    if (localAt.has(remote.short + '@' + remote.sha)) continue;
+    add(remote.sha, { ...none, name: remote.name, remote: true, tag: false });
   }
-  for (const tag of snapshot.tags)
-    add(tag.sha, { name: tag.name, remote: false, tag: true, head: false, counts: '', branch: null });
+  for (const tag of snapshot.tags) add(tag.sha, { ...none, name: tag.name, remote: false, tag: true });
   if (!snapshot.head)
-    add(snapshot.headSha, { name: 'HEAD', remote: false, tag: false, head: true, counts: 'detached', branch: null });
+    add(snapshot.headSha, { ...none, name: 'HEAD', remote: false, tag: false, head: true, counts: 'detached' });
   return chips;
 }
 
@@ -227,7 +231,7 @@ export function Graph() {
                 />
                 <span className='msg'>
                   {(chips.get(commit.sha) ?? []).map((chip) => (
-                    <RefChip key={chip.name} chip={chip} lane={row.lane} />
+                    <RefChip key={(chip.tag ? 'tag:' : 'branch:') + chip.name} chip={chip} lane={row.lane} />
                   ))}
                   <span className='t' {...tipAttrs(commit.subject, { cut: true })}>
                     {commit.subject}
@@ -264,31 +268,17 @@ function arrowKeys(event: React.KeyboardEvent, rows: GraphRow[], selection: Sele
 /** The Graph column's edge, the pane's full height: drag to resize (the main process keeps the width), double-click
  * to fit the lanes again. */
 function ColumnEdge({ width, max }: { width: number; max: number }) {
-  const ref = useRef<HTMLDivElement>(null);
   return (
     <div
-      ref={ref}
       className='gsplit'
       role='separator'
       aria-orientation='vertical'
       onDoubleClick={() => setPanes({ graph: null })}
-      onPointerDown={(event) => {
-        const start = event.clientX;
-        const el = ref.current!;
-        el.setPointerCapture(event.pointerId);
-        el.classList.add('on');
-        const move = (moved: PointerEvent) => {
-          const next = Math.min(max, Math.max(PANE_WIDTHS.graph.min, width + moved.clientX - start));
-          setPanes({ graph: Math.round(next) });
-        };
-        const up = () => {
-          el.classList.remove('on');
-          el.removeEventListener('pointermove', move);
-          el.removeEventListener('pointerup', up);
-        };
-        el.addEventListener('pointermove', move);
-        el.addEventListener('pointerup', up);
-      }}
+      onPointerDown={(event) =>
+        dragEdge(event, (moved) => {
+          setPanes({ graph: Math.round(Math.min(max, Math.max(PANE_WIDTHS.graph.min, width + moved))) });
+        })
+      }
     />
   );
 }
@@ -453,8 +443,8 @@ function RefChip({ chip, lane }: { chip: Chip; lane: number }) {
     >
       {chip.tag ? <Tag size={11} /> : chip.remote ? <Cloud size={11} /> : <GitBranch size={11} />}
       <span {...tipAttrs(chip.name, { cut: true })}>{chip.name}</span>
-      {chip.branch?.worktree && (
-        <span className='wt' {...tipAttrs(`Checked out in ${chip.branch.worktree}`)}>
+      {chip.worktree && (
+        <span className='wt' {...tipAttrs(`Checked out in ${chip.worktree}`)}>
           <FolderGit2 size={11} />
         </span>
       )}

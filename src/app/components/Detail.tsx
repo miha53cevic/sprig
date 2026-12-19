@@ -62,11 +62,11 @@ interface Loaded<T> {
 }
 
 /**
- * Loads something for the front tab, again whenever the snapshot changes (an agent moved things). The panel
- * keeps showing what it has while the next one loads (dimmed once it's slow), so clicking from commit to commit
- * never flashes a skeleton.
+ * Loads something for the front tab, again whenever the snapshot changes (an agent moved things) unless
+ * `fixed` (a commit never changes). The panel keeps showing what it has while the next one loads (dimmed once
+ * it's slow), so clicking from commit to commit never flashes a skeleton.
  */
-function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<T> {
+function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[], fixed = false): Loaded<T> {
   const { active, snapshot } = useFront();
   const key = JSON.stringify(deps);
   const [loaded, setLoaded] = useState<{ key: string; value: T | null } | null>(null);
@@ -83,7 +83,7 @@ function useLoad<T>(load: (tab: number) => Promise<T>, deps: unknown[]): Loaded<
       live = false;
       clearTimeout(timer);
     };
-  }, [active, snapshot, key]);
+  }, [active, fixed ? null : snapshot, key]);
   const current = loaded?.key === key;
   return { value: loaded?.value, current, slow: !current && slowKey === key };
 }
@@ -214,7 +214,7 @@ function useGraphCommit(sha: string): Commit | null {
 }
 
 function CommitPanel({ sha }: { sha: string }) {
-  const { value: detail, slow } = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha]);
+  const { value: detail, slow } = useLoad<CommitDetail | null>((tab) => call('repo:commit', tab, sha), [sha], true);
   const known = useGraphCommit(sha);
   // nothing read yet: the header from the graph's row, so only the files wait
   if (detail === undefined) return known ? <CommitView commit={known} detail={null} /> : <Loading />;
@@ -609,7 +609,8 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
   const { active, snapshot } = useFront();
   const light = useStore((state) => (state.app ? isLightColor(state.app.theme.bg) : false));
   const [whole, setWhole] = useState(false);
-  const [diff, setDiff] = useState<DiffResult | null>(null);
+  /** 'failed': the call itself failed */
+  const [diff, setDiff] = useState<DiffResult | 'failed' | null>(null);
   // the highlighter draws the diff a moment after it's read (the first in a window: once it has loaded)
   const [drawn, setDrawn] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -619,7 +620,7 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
     let live = true;
     call('repo:diff', active, spec, whole).then(
       (result) => live && setDiff(result),
-      (error: Error) => live && setDiff({ patch: '', reason: 'empty', lines: 0, error: error.message } as DiffResult),
+      () => live && setDiff('failed'),
     );
     return () => {
       live = false;
@@ -636,10 +637,8 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [diff, drawn]);
-  // a note in place of the diff: binary, too large to show at once, or nothing changed in the text
-  const note =
-    !!diff &&
-    (diff.reason === 'binary' || (diff.reason === 'large' && !whole) || diff.reason === 'empty' || !diff.patch);
+  // a note in place of the diff: it failed, binary, too large to show at once, or nothing changed in the text
+  if (diff === 'failed') return <div className='diff-note diff-wrap'>Couldn't read this diff.</div>;
   if (diff?.reason === 'binary')
     return (
       <div className='diff-note diff-wrap'>
@@ -658,7 +657,8 @@ function FileDiff({ spec, folder, path, lines }: FileDiffProps) {
         </Button>
       </div>
     );
-  if (note) return <div className='diff-note diff-wrap'>No changes in the text (mode or whitespace only).</div>;
+  if (diff && !diff.patch)
+    return <div className='diff-note diff-wrap'>No changes in the text (mode or whitespace only).</div>;
   return (
     // until it's drawn, the diff is measured out of the flow, so it never shows beside the skeleton. The
     // skeleton keeps its place from the read to the drawing: mounting it again would start its wait over

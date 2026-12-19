@@ -1,7 +1,7 @@
 // The window: the tab strip, then the front tab's screen (Start, Settings, or the repository:
 // toolbar · the bar · sidebar | graph | detail), and what floats over it.
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { PANE_WIDTHS } from '../../shared/contract.ts';
 import { applyTheme } from '../../shared/theme.ts';
 import { Wordmark } from '../../ui/Brand.tsx';
@@ -9,6 +9,7 @@ import { slideIn } from '../../ui/motion.ts';
 import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { holdMessages, setPanes, undoLast } from '../actions.ts';
 import { call } from '../bridge.ts';
+import { dragEdge } from '../drag.ts';
 import { getState, update, useFront, useStore } from '../store.ts';
 import { Bar } from './Bar.tsx';
 import { ContextMenu } from './ContextMenu.tsx';
@@ -123,32 +124,19 @@ const slideInRight = (element: HTMLElement | null) => {
 
 /** A pane's edge: drag it to resize (the main process keeps the widths). */
 function Resizer({ edge }: { edge: 'side' | 'detail' }) {
-  const ref = useRef<HTMLDivElement>(null);
   return (
     <div
-      ref={ref}
       className='resizer'
       role='separator'
       aria-orientation='vertical'
       onDoubleClick={() => setPanes({ [edge]: PANE_WIDTHS[edge].initial })}
       onPointerDown={(event) => {
-        const start = event.clientX;
         const width = getState().panes[edge];
-        const el = ref.current!;
-        el.setPointerCapture(event.pointerId);
-        el.classList.add('on');
-        const move = (moved: PointerEvent) => {
-          const delta = (moved.clientX - start) * (edge === 'side' ? 1 : -1);
-          const { min, max } = PANE_WIDTHS[edge];
+        const { min, max } = PANE_WIDTHS[edge];
+        dragEdge(event, (moved) => {
+          const delta = edge === 'side' ? moved : -moved;
           setPanes({ [edge]: Math.round(Math.min(max, Math.max(min, width + delta))) });
-        };
-        const up = () => {
-          el.classList.remove('on');
-          el.removeEventListener('pointermove', move);
-          el.removeEventListener('pointerup', up);
-        };
-        el.addEventListener('pointermove', move);
-        el.addEventListener('pointerup', up);
+        });
       }}
     />
   );

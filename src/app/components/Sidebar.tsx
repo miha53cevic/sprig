@@ -103,6 +103,7 @@ export function Sidebar() {
             <BranchRow
               key={branch.name}
               branch={branch}
+              root={snapshot.root}
               selected={selection?.kind === 'branch' && selection.name === branch.name}
             />
           ))}
@@ -140,7 +141,7 @@ export function Sidebar() {
             )}
             {!closed.worktrees &&
               snapshot.worktrees
-                .filter((tree) => matches(tree.path) || matches(tree.branch ?? ''))
+                .filter((tree) => matches(worktreeName(snapshot.root, tree.path)) || matches(tree.branch ?? ''))
                 .map((tree) => (
                   <WorktreeRow
                     key={tree.path}
@@ -256,7 +257,7 @@ function FilterBar() {
   );
 }
 
-function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) {
+function BranchRow({ branch, root, selected }: { branch: Branch; root: string; selected: boolean }) {
   const [over, setOver] = useState(false);
   // only when there's something to push or pull: an empty one would push the tags off the row's end
   const counts =
@@ -301,7 +302,7 @@ function BranchRow({ branch, selected }: { branch: Branch; selected: boolean }) 
         {branch.name}
       </span>
       {branch.worktree && (
-        <span {...tipAttrs(`Checked out in ${branch.worktree}`)}>
+        <span {...tipAttrs(`Checked out in ${worktreeName(root, branch.worktree)}`)}>
           <FolderGit2 size={12} className='muted' />
         </span>
       )}
@@ -391,7 +392,6 @@ function WorktreeRow({
 
 const PR_ICONS = { open: GitPullRequest, draft: GitPullRequestDraft, merged: GitMerge, closed: GitPullRequestClosed };
 
-/** A PR's icon (its state) and number, no #: a link to it on GitHub, underlined under the pointer. */
 /** What a PR mark stands for; stacked: merged, but into a branch outside Merged into (hence its fainter mark) */
 function prTip(pr: Pr, stacked: boolean): string {
   if (stacked) return `PR ${pr.number} merged into ${pr.base}, which isn't in a Merged-into branch yet`;
@@ -400,6 +400,7 @@ function prTip(pr: Pr, stacked: boolean): string {
   return `${pr.state === 'draft' ? 'Draft PR' : 'PR'} ${pr.number} into ${pr.base}`;
 }
 
+/** A PR's icon (its state) and number, no #: a link to it on GitHub, underlined under the pointer. */
 export function PrMark({ pr, stacked }: { pr: Pr; stacked: boolean }) {
   const Icon = PR_ICONS[pr.state];
   const kind = stacked ? 'stacked' : pr.state;
