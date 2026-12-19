@@ -1,3 +1,4 @@
+import { LOGO } from '../shared/logo.ts';
 import { cn } from './cn.ts';
 
 interface BrandProps {
@@ -6,7 +7,7 @@ interface BrandProps {
   className?: string;
 }
 
-/** The name, as every page writes it: sprig with lens's accent dot. The mark is the favicon and the README's. */
+/** The name, as every page writes it: sprig with lens's accent dot. */
 export function Brand({ as: Tag = 'span', className }: BrandProps) {
   return (
     <Tag
@@ -32,10 +33,33 @@ export function Wordmark({ className }: { className?: string }) {
         strokeLinejoin='round'
         aria-hidden
       >
-        <path d='M22 58V6' stroke='var(--text)' />
-        <path d='M22 38C22 24 32 16 48 16C48 30 38 38 22 38Z' stroke='var(--accent)' />
+        <path d={LOGO.stem} stroke='var(--text)' />
+        <path d={LOGO.leaf} stroke='var(--accent)' />
       </svg>
       <Brand />
     </span>
+  );
+}
+
+/** The app icon (src/icons/icon.svg), cropped to its square: the file's margin is for macOS's Dock. */
+export function AppIcon({ size = 64 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox='98 98 828 828' aria-hidden>
+      <rect
+        x='100'
+        y='100'
+        width='824'
+        height='824'
+        rx='184'
+        fill={LOGO.paper}
+        stroke='#1d1b18'
+        strokeOpacity='.08'
+        strokeWidth='4'
+      />
+      <g transform={LOGO.transform} fill='none' strokeWidth='7' strokeLinecap='round' strokeLinejoin='round'>
+        <path d={LOGO.stem} stroke={LOGO.ink} />
+        <path d={LOGO.leaf} stroke={LOGO.accent} />
+      </g>
+    </svg>
   );
 }

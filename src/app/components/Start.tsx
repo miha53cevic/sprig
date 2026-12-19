@@ -1,7 +1,7 @@
 // A tab with no repository: the mark, Open (⌘O), and the repositories opened before.
 
 import { FolderGit2, FolderOpen, X } from 'lucide-react';
-import { Brand } from '../../ui/Brand.tsx';
+import { AppIcon, Brand } from '../../ui/Brand.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { IconButton } from '../../ui/IconButton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
@@ -13,7 +13,7 @@ export function Start() {
   const recents = useStore((state) => state.app?.recents ?? []);
   return (
     <div className='start' data-part='start'>
-      <Mark />
+      <AppIcon />
       <Brand as='h1' className='text-3xl' />
       <p className='muted m-0 text-sm'>What state did the agents leave the repository in?</p>
       <Button variant='primary' shortcut='⌘O' onClick={() => void call('app:openFolder')}>
@@ -54,23 +54,5 @@ export function Start() {
         </div>
       )}
     </div>
-  );
-}
-
-/** sprig's mark: a stem with a yellow leaf (src/icons/icon.svg). */
-export function Mark({ size = 64 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox='0 0 64 64' aria-hidden>
-      <rect x='2' y='2' width='60' height='60' rx='14' fill='#f4efe2' />
-      <path d='M30 52V30c0-6 2-11 6-15' stroke='#23262e' strokeWidth='4' strokeLinecap='round' fill='none' />
-      <path
-        d='M31 34c-1-8 4-15 14-16 1 9-5 16-14 16z'
-        fill='#e6c63a'
-        stroke='#23262e'
-        strokeWidth='2.5'
-        strokeLinejoin='round'
-      />
-      <circle cx='30' cy='52' r='3.5' fill='#23262e' />
-    </svg>
   );
 }
