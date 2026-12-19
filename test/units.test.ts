@@ -2,6 +2,7 @@
 
 import { expect, test } from 'bun:test';
 import { pushInfo } from '../src/app/format.ts';
+import { columnWidth, dotX, laneX } from '../src/app/graphColumn.ts';
 import { parseGithubRemote, parsePrs } from '../src/gh/gh.ts';
 import { layoutLanes } from '../src/git/lanes.ts';
 import { branchCandidates, worktreeCandidates } from '../src/repo/cleanup.ts';
@@ -171,6 +172,26 @@ test('IPC parsers refuse what the contract does not allow', () => {
   expect(PARSERS['repo:diff']([1, { kind: 'nope', path: 'a' }, false])).toBeNull();
   expect(PARSERS['repo:diff']([1, { kind: 'commit', sha: 'a'.repeat(40), path: 'a.ts' }, false])).not.toBeNull();
   expect(PARSERS['repo:drop']([1, 'a', 'b', 'squash'])).toBeNull();
+  const panes = { side: 230, detail: 380, detailOpen: true };
+  expect(PARSERS['app:setPanes']([{ ...panes, graph: 120 }])).toEqual([{ ...panes, graph: 120 }]);
+  expect(PARSERS['app:setPanes']([{ ...panes, graph: null }])).toEqual([{ ...panes, graph: null }]);
+  // a page from before the graph's width: fit the lanes
+  expect(PARSERS['app:setPanes']([panes])).toEqual([{ ...panes, graph: null }]);
+  expect(PARSERS['app:setPanes']([{ ...panes, graph: '120' }])).toBeNull();
+  expect(PARSERS['app:setPanes']([{ ...panes, graph: -5 }])).toBeNull();
+});
+
+test('graph column: fits the lanes up to 260, a dragged width cuts them off and pins their commits', () => {
+  expect(columnWidth(3, null)).toBe(laneX(2) + 18);
+  expect(columnWidth(30, null)).toBe(260);
+  // never wider than the lanes need, never narrower than one avatar
+  expect(columnWidth(3, 900)).toBe(columnWidth(3, null));
+  expect(columnWidth(30, 10)).toBe(36);
+  // on its lane while it fits; past the edge, pinned inside it
+  expect(dotX(2, 200)).toBe(laneX(2));
+  expect(dotX(12, 200)).toBe(200 - 18);
+  // the narrowest: every commit in one column
+  expect(new Set([0, 1, 5, 20].map((lane) => dotX(lane, 36)))).toEqual(new Set([18]));
 });
 
 test("push: publish a branch origin hasn't got, push one ahead, nothing without an origin", () => {

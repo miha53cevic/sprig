@@ -93,6 +93,25 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await until('the graph', `document.querySelectorAll('.grow-row:not(.skel)').length > 5`);
     await shot('02-graph');
 
+    // the Graph column dragged to its narrowest: every commit pinned in one column; a double-click fits it again
+    const edge = await js<{ x: number; y: number }>(
+      `(() => { const r = document.querySelector('.gsplit').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 200) }; })()`,
+    );
+    contents.sendInputEvent({ type: 'mouseDown', x: edge.x, y: edge.y, button: 'left', clickCount: 1 });
+    for (const step of [20, 60, 120, 300])
+      contents.sendInputEvent({ type: 'mouseMove', x: edge.x - step, y: edge.y, button: 'left' });
+    contents.sendInputEvent({ type: 'mouseUp', x: edge.x - 300, y: edge.y, button: 'left', clickCount: 1 });
+    await until(
+      'the narrow graph',
+      `document.querySelector('.ghead').offsetParent && parseInt(getComputedStyle(document.querySelector('.graph')).getPropertyValue('--lanes-w')) <= 40`,
+    );
+    await shot('02b-graph-narrow');
+    await js(`document.querySelector('.gsplit').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await until(
+      'the graph fitting its lanes',
+      `parseInt(getComputedStyle(document.querySelector('.graph')).getPropertyValue('--lanes-w')) > 40`,
+    );
+
     await click('.grow-row.wip');
     await until('the uncommitted files', `!!document.querySelector('.detail .file')`);
     await click('.detail .section:nth-child(2) .file');

@@ -2,7 +2,7 @@
 // tabs coming back on the next start.
 
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Core, type Platform } from '../src/main/core.ts';
@@ -94,4 +94,18 @@ test('the tabs come back on the next start', async () => {
   expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
   await second.start();
   expect(second.state().tabs.map((tab) => tab.root)).toEqual([f.repo]);
+});
+
+test("the graph column's width comes back; an older state file reads as fitting the lanes", () => {
+  const home = mkdtempSync(join(tmpdir(), 'sprig-store-'));
+  try {
+    const store = new Store(home);
+    expect(store.panes().graph).toBeNull();
+    store.setPanes({ ...store.panes(), graph: 140 });
+    expect(new Store(home).panes().graph).toBe(140);
+    writeFileSync(join(home, 'state.json'), JSON.stringify({ panes: { side: 300, detail: 400, detailOpen: true } }));
+    expect(new Store(home).panes()).toEqual({ side: 300, detail: 400, detailOpen: true, graph: null });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

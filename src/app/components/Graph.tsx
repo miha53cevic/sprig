@@ -10,21 +10,18 @@ import { AGENT_EMAIL } from '../../shared/agent.ts';
 import type { Branch, GraphRow, RepoSnapshot } from '../../shared/types.ts';
 import { Pending, Skeleton } from '../../ui/Skeleton.tsx';
 import { tipAttrs } from '../../ui/Tip.tsx';
-import { loadMore, openBranchMenu, select, switchTo } from '../actions.ts';
+import { PANE_WIDTHS } from '../../shared/contract.ts';
+import { loadMore, openBranchMenu, select, setPanes, switchTo } from '../actions.ts';
 import { ago, plural, short } from '../format.ts';
+import { columnWidth, dotX, laneX, naturalWidth } from '../graphColumn.ts';
 import { update, useFront, useStore, type Selection } from '../store.ts';
 import { PrMark } from './Sidebar.tsx';
 
 const ROW = 34;
-/** Lanes far enough apart that neighbouring commits' avatars don't touch */
-const LANE = 26;
-const PAD = 18;
 /** A commit's avatar, ring included */
 const DOT_R = 13;
-/** Between a commit's band and its message, so a chip never sits flush against the band */
-const BAND_GAP = 10;
-
-const laneX = (lane: number) => PAD + lane * LANE;
+/** The column's right edge: a solid bar in the commit's lane colour, ending its band */
+const EDGE = 3;
 const laneClass = (lane: number) => `lane${lane % 8}`;
 
 interface Chip {
@@ -109,6 +106,7 @@ export function Graph() {
   const { active, snapshot, selection } = useFront();
   const graph = useStore((state) => (active === null ? null : state.graphs[active]));
   const avatars = useStore((state) => state.app?.avatars ?? {});
+  const dragged = useStore((state) => state.panes.graph);
   const scroller = useRef<HTMLDivElement>(null);
   const rows = graph?.rows ?? [];
   const wip = snapshot?.uncommitted ?? 0;
@@ -125,11 +123,10 @@ export function Graph() {
     () => rows.find((row) => row.commit.sha === snapshot?.headSha)?.lane ?? 0,
     [rows, snapshot?.headSha],
   );
-  const width = useMemo(
-    () =>
-      Math.min(260, Math.max(72, PAD * 2 + (Math.max(1, ...rows.slice(0, 400).map((row) => row.width)) - 1) * LANE)),
-    [rows],
-  );
+  // every loaded row counts, so a wide stretch further down is never wider than the column says
+  const lanes = useMemo(() => rows.reduce((most, row) => Math.max(most, row.width), 1), [rows]);
+  const natural = naturalWidth(lanes);
+  const width = columnWidth(lanes, dragged);
 
   const items = virtual.getVirtualItems();
   const last = items.at(-1)?.index ?? 0;
@@ -148,6 +145,7 @@ export function Graph() {
   if (!snapshot) return null;
   return (
     <div className='graph' style={{ '--lanes-w': `${width}px` } as React.CSSProperties} data-part='graph'>
+      <ColumnEdge width={width} max={natural} />
       <div className='ghead'>
         <span>Graph</span>
         <span>Message</span>
@@ -173,9 +171,9 @@ export function Graph() {
                 >
                   <svg className='lanes' width={width} height={ROW}>
                     <line
-                      x1={laneX(headLane)}
+                      x1={dotX(headLane, width)}
                       y1={ROW / 2}
-                      x2={laneX(headLane)}
+                      x2={dotX(headLane, width)}
                       y2={ROW}
                       className={laneClass(headLane)}
                       stroke='var(--tone)'
@@ -183,7 +181,7 @@ export function Graph() {
                       strokeDasharray='3 3'
                     />
                     <circle
-                      cx={laneX(headLane)}
+                      cx={dotX(headLane, width)}
                       cy={ROW / 2}
                       r={9}
                       className={laneClass(headLane)}
@@ -263,6 +261,38 @@ function arrowKeys(event: React.KeyboardEvent, rows: GraphRow[], selection: Sele
   if (row) select({ kind: 'commit', sha: row.commit.sha });
 }
 
+/** The Graph column's edge, the pane's full height: drag to resize (the main process keeps the width), double-click
+ * to fit the lanes again. */
+function ColumnEdge({ width, max }: { width: number; max: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={ref}
+      className='gsplit'
+      role='separator'
+      aria-orientation='vertical'
+      onDoubleClick={() => setPanes({ graph: null })}
+      onPointerDown={(event) => {
+        const start = event.clientX;
+        const el = ref.current!;
+        el.setPointerCapture(event.pointerId);
+        el.classList.add('on');
+        const move = (moved: PointerEvent) => {
+          const next = Math.min(max, Math.max(PANE_WIDTHS.graph.min, width + moved.clientX - start));
+          setPanes({ graph: Math.round(next) });
+        };
+        const up = () => {
+          el.classList.remove('on');
+          el.removeEventListener('pointermove', move);
+          el.removeEventListener('pointerup', up);
+        };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up);
+      }}
+    />
+  );
+}
+
 interface LanesProps {
   row: GraphRow;
   width: number;
@@ -274,11 +304,12 @@ interface LanesProps {
 
 /**
  * One row's slice of the lanes: the commit's band, lines from the row above to the middle and from the middle
- * to the row below, and the commit's dot: its author's avatar, or a small dot for a merge.
+ * to the row below, and the commit's dot: its author's avatar, or a small dot for a merge. Lanes keep their spacing
+ * and are cut off at the column's edge; a commit whose lane is past it has its dot pinned inside the edge.
  */
 function Lanes({ row, width, head, wipAbove, login }: LanesProps) {
   const mid = ROW / 2;
-  const x = laneX(row.lane);
+  const x = dotX(row.lane, width);
   const edge = (from: number, to: number, y1: number, y2: number, key: string) => {
     // a curve takes the outer lane's colour (main's side is the left), so a branch's colour starts
     // right where it leaves main and runs until it joins it again, for forks and merges alike
@@ -302,16 +333,12 @@ function Lanes({ row, width, head, wipAbove, login }: LanesProps) {
   const merge = row.commit.parents.length > 1;
   return (
     <svg className='lanes' width={width} height={ROW} aria-hidden>
-      {/* the commit's band: a soft strip in its lane's colour, from its dot to just short of the message */}
-      <rect
-        x={x}
-        y={3}
-        width={Math.max(0, width - BAND_GAP - x)}
-        height={ROW - 6}
-        rx={6}
-        className={laneClass(row.lane)}
-        fill='color-mix(in oklab, var(--tone) 16%, transparent)'
-      />
+      {/* the commit's band: a soft strip in its lane's colour from its dot to the column's edge, which is the
+          same colour at full strength */}
+      <g className={laneClass(row.lane)}>
+        <path className='band' d={`M${x} 3H${width}V${ROW - 3}H${x}Z`} />
+        <rect className='band-edge' x={width - EDGE} y={3} width={EDGE} height={ROW - 6} />
+      </g>
       {row.top.map(([from, to], i) => edge(from, to, 0, mid, 't' + i))}
       {wipAbove && (
         <line

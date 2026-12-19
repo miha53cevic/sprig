@@ -413,6 +413,12 @@
   .ghead span:first-child {
     padding-left: var(--space-3);
     overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* over the messages, which start past their padding */
+  .ghead span:nth-child(2) {
+    padding-left: var(--space-2);
   }
   /* a row: Graph's ROW */
   .grow-row {
@@ -437,11 +443,36 @@
   .grow-row.sel {
     background: var(--selected-bg);
   }
+  /* lanes past the column's edge are cut off (Graph's dotX pins their commits inside it) */
   .grow-row .lanes {
     height: 34px;
-    overflow: visible;
+    overflow: hidden;
+  }
+  .grow-row .band {
+    fill: color-mix(in oklab, var(--tone) 16%, transparent);
+  }
+  .grow-row.sel .band {
+    fill: color-mix(in oklab, var(--tone) 30%, transparent);
+  }
+  .grow-row .band-edge {
+    fill: var(--tone);
+  }
+  /* the Graph column's edge: Graph's ColumnEdge, the pane's full height */
+  .gsplit {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--lanes-w) - 3px);
+    width: 6px;
+    cursor: col-resize;
+    z-index: 3;
+  }
+  .gsplit:hover,
+  .gsplit.on {
+    background: color-mix(in oklab, var(--accent) 40%, transparent);
   }
   .grow-row .msg {
+    padding-left: var(--space-2);
     display: flex;
     align-items: center;
     gap: var(--space-1);

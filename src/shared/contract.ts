@@ -67,12 +67,15 @@ export interface Panes {
   side: number;
   detail: number;
   detailOpen: boolean;
+  /** The graph's Graph column, as dragged; null: fit the lanes */
+  graph: number | null;
 }
 
 /** Each pane's width: how narrow and wide a drag may make it, and where it starts (and a double-click resets it) */
 export const PANE_WIDTHS = {
   side: { min: 170, max: 420, initial: 230 },
   detail: { min: 280, max: 720, initial: 380 },
+  graph: { min: 36, max: 1200 },
 } as const;
 
 /** What the app menu asks of the page */
@@ -244,8 +247,16 @@ export const PARSERS: { [C in Call]: Parser<C> } = {
   'app:setPanes': ([panes]) => {
     const value = (panes ?? {}) as Record<string, unknown>;
     const width = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x > 0 && x < 4000;
-    return width(value.side) && width(value.detail) && isBool(value.detailOpen)
-      ? [{ side: value.side as number, detail: value.detail as number, detailOpen: value.detailOpen as boolean }]
+    const graph = value.graph ?? null;
+    return width(value.side) && width(value.detail) && isBool(value.detailOpen) && (graph === null || width(graph))
+      ? [
+          {
+            side: value.side as number,
+            detail: value.detail as number,
+            detailOpen: value.detailOpen as boolean,
+            graph: graph as number | null,
+          },
+        ]
       : null;
   },
   'app:copy': ([text]) => (isText(text, 10_000) ? [text] : null),

@@ -122,7 +122,7 @@ export const useStore = create<State>(() => ({
   working: [],
   note: null,
   hints: false,
-  panes: { side: PANE_WIDTHS.side.initial, detail: PANE_WIDTHS.detail.initial, detailOpen: true },
+  panes: { side: PANE_WIDTHS.side.initial, detail: PANE_WIDTHS.detail.initial, detailOpen: true, graph: null },
 }));
 
 export const getState = useStore.getState;
