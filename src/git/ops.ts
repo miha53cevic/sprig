@@ -19,13 +19,33 @@ export async function revParse(cwd: string, ref: string): Promise<string | null>
   return result.code === 0 ? result.stdout.trim() : null;
 }
 
-/** Runs a write that moves `ref` (checked out in `cwd`, or about to be); Undo resets it back (--keep). */
+/** The branch checked out in `cwd`; null when HEAD is detached. */
+async function currentBranch(cwd: string): Promise<string | null> {
+  const result = await gitRaw(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  return result.code === 0 ? result.stdout.trim() : null;
+}
+
+/**
+ * Runs a write that moves `ref` (checked out in `cwd`, or about to be); Undo resets it back (--keep), but
+ * only while `cwd` is still on that branch where the write left it: an agent's commit or a switch since
+ * would otherwise be what goes.
+ */
 async function resetUndo(cwd: string, ref: string, run: () => Promise<unknown>): Promise<Undo> {
   const before = await revParse(cwd, ref);
   await run();
+  const branch = await currentBranch(cwd);
+  const after = await revParse(cwd, 'HEAD');
   return async () => {
+    if ((await currentBranch(cwd)) !== branch || (await revParse(cwd, 'HEAD')) !== after)
+      throw new Error(`${branch ?? 'HEAD'} has moved since; it stays.`);
     if (before) await gitWrite(cwd, ['reset', '--keep', before]);
   };
+}
+
+/** Every local branch's sha. */
+async function branchShas(cwd: string): Promise<Map<string, string>> {
+  const out = await git(cwd, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads']);
+  return new Map(lines(out).map((line) => line.split(' ') as [string, string]));
 }
 
 /** `%h %s` of up to 50 commits in `revs`; none when git can't say. */
@@ -156,8 +176,10 @@ export async function pullOther(cwd: string, branch: string, upstream: string): 
   await gitWrite(cwd, ['fetch', '--quiet', remote, `refs/heads/${from}:refs/heads/${branch}`], {
     timeout: 120_000,
   });
+  const after = await revParse(cwd, 'refs/heads/' + branch);
   return async () => {
-    if (before) await gitWrite(cwd, ['update-ref', 'refs/heads/' + branch, before]);
+    // with the old value: git refuses when the branch has moved since
+    if (before && after) await gitWrite(cwd, ['update-ref', 'refs/heads/' + branch, before, after]);
   };
 }
 
@@ -184,11 +206,23 @@ export async function lostOnForcePush(cwd: string, branch: string): Promise<stri
   return oneLines(cwd, [`refs/heads/${branch}..refs/remotes/origin/${branch}`]);
 }
 
-/** Rebases `branch` onto `onto` in `cwd`, where it is (or will be) checked out. Undo resets it back. */
+/**
+ * Rebases `branch` onto `onto` in `cwd`, where it is (or will be) checked out. Undo resets it back, and puts
+ * back the branches stacked on it that --update-refs moved (each only while it's where the rebase left it).
+ */
 export async function rebase(cwd: string, branch: string, onto: string, checkedOutHere: boolean): Promise<Undo> {
   checkName(branch);
   const args = checkedOutHere ? ['rebase', '--update-refs', onto] : ['rebase', '--update-refs', onto, branch];
-  return resetUndo(cwd, 'refs/heads/' + branch, () => gitWrite(cwd, args, { timeout: 300_000 }));
+  const before = await branchShas(cwd);
+  const undo = await resetUndo(cwd, 'refs/heads/' + branch, () => gitWrite(cwd, args, { timeout: 300_000 }));
+  const after = await branchShas(cwd);
+  const moved = [...after].filter(
+    ([ref, sha]) => ref !== 'refs/heads/' + branch && before.has(ref) && before.get(ref) !== sha,
+  );
+  return async () => {
+    await undo();
+    for (const [ref, sha] of moved) await gitWrite(cwd, ['update-ref', ref, before.get(ref)!, sha]);
+  };
 }
 
 /** Merges `from` into the branch checked out in `cwd` (a merge commit). */

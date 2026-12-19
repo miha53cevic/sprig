@@ -380,6 +380,37 @@ describe('writes', () => {
     expect(sh(f.repo, 'rev-parse', 'behind').trim()).not.toBe(mainBefore);
   });
 
+  test('an undo leaves what moved since: a commit after the merge, or a switch to another branch', async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/a');
+    f.commit('a');
+    sh(f.repo, 'checkout', '-q', 'main');
+    const undoMerge = await merge(f.repo, 'feat/a');
+    const agents = f.commit('an agent, right after');
+    await expect(undoMerge()).rejects.toThrow('main has moved since; it stays.');
+    expect(sh(f.repo, 'rev-parse', 'main').trim()).toBe(agents);
+
+    const undoAgain = await merge(f.repo, 'feat/a~0');
+    sh(f.repo, 'checkout', '-q', 'feat/a');
+    await expect(undoAgain()).rejects.toThrow('has moved since');
+    expect(sh(f.repo, 'log', '-1', '--format=%s', 'feat/a').trim()).toBe('a');
+  });
+
+  test('undoing a rebase puts back the stacked branches it moved', async () => {
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/base');
+    f.commit('base');
+    sh(f.repo, 'checkout', '-q', '-b', 'feat/top');
+    f.commit('top');
+    sh(f.repo, 'checkout', '-q', 'main');
+    f.commit('main moved');
+    const base = sh(f.repo, 'rev-parse', 'feat/base').trim();
+    const top = sh(f.repo, 'rev-parse', 'feat/top').trim();
+    const undo = await rebase(f.repo, 'feat/top', 'main', false);
+    expect(sh(f.repo, 'rev-parse', 'feat/base').trim()).not.toBe(base);
+    await undo();
+    expect(sh(f.repo, 'rev-parse', 'feat/top').trim()).toBe(top);
+    expect(sh(f.repo, 'rev-parse', 'feat/base').trim()).toBe(base);
+  });
+
   test("pulling a branch that isn't checked out fast-forwards it", async () => {
     sh(f.repo, 'branch', 'other');
     sh(f.repo, 'push', '-q', 'origin', 'other');
