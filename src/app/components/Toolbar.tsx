@@ -1,8 +1,8 @@
 // The bar over the repository: sprig's wordmark (the tab says the repository and branch), Pull and
 // Push for HEAD (with their counts, disabled at 0), New branch; at the right, gh's state when it's in the
-// way, when the last fetch was, Fetch now, the code theme and the detail panel.
+// way, when the last fetch was (a click fetches), the code theme and the detail panel.
 
-import { ArrowDown, ArrowUp, GitBranchPlus, PanelRight, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, GitBranchPlus, PanelRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '../../ui/Brand.tsx';
 import { Button } from '../../ui/Button.tsx';
@@ -71,15 +71,6 @@ export function Toolbar() {
         <GhState />
         <FetchState />
       </span>
-      <IconButton
-        label='Fetch now'
-        shortcut='⌘⇧F'
-        onClick={() => void fetchNow()}
-        busy={snapshot.fetching}
-        disabled={!snapshot.hasOrigin}
-      >
-        <RefreshCw size={14} />
-      </IconButton>
       {app && (
         <ThemeMenu
           theme={app.settings.theme}

@@ -115,7 +115,7 @@
   .live.err {
     background: var(--del);
   }
-  /* the toolbar's quiet facts, beside Fetch now: gh's state when it's in the way, the last fetch */
+  /* the toolbar's quiet facts, at the right: gh's state when it's in the way, the last fetch */
   .bar .status {
     display: inline-flex;
     align-items: center;
