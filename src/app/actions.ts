@@ -330,17 +330,21 @@ export async function askDelete(name: string): Promise<void> {
   const tab = front();
   const preview = await call('repo:deletePreview', tab, name);
   if (!preview) return;
-  const safe = !preview.lost.length;
+  const wouldLose = (lost: string[]) => (lost.length ? `Would lose ${plural(lost.length, 'commit')}:` : null);
+  // ticking Also on origin can take the last copy of commits: the bar then lists those instead
+  const withOrigin = preview.onOrigin ? preview.lostWithOrigin : preview.lost;
   confirm({
     title: `Delete ${name}?`,
     body: preview.worktree ? `Its worktree ${wtName(tab, preview.worktree)} goes too.` : '',
     list: preview.lost,
-    warning: safe ? null : `Would lose ${plural(preview.lost.length, 'commit')}:`,
+    warning: wouldLose(preview.lost),
     go: 'Delete',
-    tick: safe ? null : 'Delete anyway',
+    tick: preview.lost.length || withOrigin.length ? 'Delete anyway' : null,
     option: preview.onOrigin ? 'Also on origin' : null,
+    withOption: { list: withOrigin, warning: wouldLose(withOrigin) },
     run: async (alsoRemote) => {
-      await write(tab, `Deleting ${name}…`, () => call('repo:delete', tab, name, !safe, alsoRemote));
+      const force = (alsoRemote ? withOrigin : preview.lost).length > 0;
+      await write(tab, `Deleting ${name}…`, () => call('repo:delete', tab, name, force, alsoRemote));
     },
   });
 }

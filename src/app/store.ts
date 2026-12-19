@@ -31,6 +31,8 @@ export interface ConfirmAsk {
   tick: string | null;
   /** A tick that's offered, not required ("Also delete on origin") */
   option: string | null;
+  /** What's at stake while the option is ticked, in place of `list` and `warning`; `tick` is then required when its list isn't empty */
+  withOption?: { list: string[]; warning: string | null };
   /** Not destructive (open a worktree as a tab): the button is the accent's, not red */
   safe?: boolean;
   run: (option: boolean) => Promise<void>;

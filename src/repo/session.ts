@@ -351,6 +351,12 @@ export class RepoSession {
     return id;
   }
 
+  /** A fetch of everything worked (Fetch, or the one a pull runs first): the toolbar's status says when. */
+  private markFetched(): void {
+    this.fetchedAt = Date.now();
+    this.fetchError = null;
+  }
+
   private done(text: string, undo?: { label: string; run: () => Promise<void> }): WriteResult {
     return { ok: true, message: text, undo: undo ? this.offerUndo(undo.label, undo.run) : null };
   }
@@ -373,8 +379,7 @@ export class RepoSession {
     if (this.snapshot) this.host.changed({ ...this.snapshot, fetching: true });
     try {
       await ops.fetchAll(this.root);
-      this.fetchedAt = Date.now();
-      this.fetchError = null;
+      this.markFetched();
       await this.host.refreshPrs(this.root);
       return { ok: true, message: 'Fetched', undo: null };
     } catch (error) {
@@ -461,16 +466,27 @@ export class RepoSession {
     return {
       name,
       lost,
+      lostWithOrigin: await this.lostWithOrigin(branch, lost),
       worktree: branch.worktree,
       onOrigin: !!branch.upstream && !branch.upstreamGone,
       pr: branch.pr?.number ?? null,
     };
   }
 
+  /** What a delete also on origin would lose: origin's copy is no copy then. A merged branch's work is in its base. */
+  private async lostWithOrigin(branch: Branch, lost: string[]): Promise<string[]> {
+    if (!branch.upstream || branch.upstreamGone || branch.state === 'merged') return lost;
+    return ops.unmergedCommits(this.root, branch.name, ['refs/remotes/' + branch.upstream]);
+  }
+
   delete(name: string, force: boolean, alsoRemote: boolean): Promise<WriteResult> {
     return this.write(async () => {
       const branch = this.needBranch(name);
       if (branch.head) return { ok: false, error: `Switch away from ${name} first.` };
+      const onOrigin = alsoRemote && !!branch.upstream && !branch.upstreamGone;
+      if (onOrigin && !force && (await this.lostWithOrigin(branch, [])).length) {
+        return { ok: false, error: `${name} has commits only here and on origin: delete it anyway to lose them.` };
+      }
       const undos: (() => Promise<void>)[] = [];
       if (branch.worktree) {
         if (this.hasChanges(branch.worktree))
@@ -482,7 +498,7 @@ export class RepoSession {
       }
       undos.push(await ops.deleteBranch(this.root, name, force));
       let remoteNote = '';
-      if (alsoRemote && branch.upstream && !branch.upstreamGone) {
+      if (onOrigin && branch.upstream) {
         await ops.deleteRemoteBranch(this.root, branch.upstream);
         remoteNote = ' and on origin';
       }
@@ -496,7 +512,17 @@ export class RepoSession {
       if (!branch.upstream) return { ok: false, error: `${name} doesn't track a branch on origin.` };
       if (branch.head || branch.worktree) {
         const cwd = branch.worktree ?? this.root;
-        await ops.fetchAll(cwd).catch(() => {});
+        try {
+          await ops.fetchAll(cwd);
+          this.markFetched();
+          // as after any fetch; off the queue, so "Pulled" doesn't wait on gh
+          void this.host.refreshPrs(this.root).then(
+            () => this.refresh(),
+            () => {},
+          );
+        } catch {
+          // the pull itself says what's wrong
+        }
         if (mode === 'ff' && (await ops.hasDiverged(cwd))) {
           return { ok: false, code: 'diverged', error: `${name} has diverged from origin.` };
         }
@@ -534,6 +560,9 @@ export class RepoSession {
         await ops.push(this.root, name, force, !branch.upstream || branch.upstreamGone);
       } catch (error) {
         if (/rejected|non-fast-forward|stale info/.test(message(error)) && !force) {
+          // a rejected push leaves origin/x where it was: fetch it, so the force question lists what
+          // origin would lose and --force-with-lease leases against origin's real tip
+          await ops.fetchBranch(this.root, name).catch(() => {});
           return { ok: false, code: 'force', error: 'origin has newer commits: pull first.' };
         }
         throw error;

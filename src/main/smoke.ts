@@ -194,6 +194,19 @@ export async function runSmoke(window: AppWindow, repo: string): Promise<void> {
     await shot('10b-deleted-undo');
     await click('[data-part="bar-undo"]');
     await until('the branch back', `!!document.querySelector('[data-branch="fix/old-idea"]')`);
+    // delete a pushed branch also on origin: origin's copy was its commit's last other copy
+    await js(
+      `document.querySelector('[data-branch="feat/avatars"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 200 }))`,
+    );
+    await until('the menu', `!!document.querySelector('[data-part="menu"]:popover-open [role="menuitem"]')`);
+    await js(
+      `[...document.querySelectorAll('[data-part="menu"]:popover-open [role="menuitem"]')].find((b) => b.textContent.includes('Delete')).click()`,
+    );
+    await until('the confirm', `!!document.querySelector('[data-part="bar-go"]')`);
+    await js(`document.querySelector('[data-part="bar"] [data-part="checkbox"] input').click()`);
+    await until('the warning', `!!document.querySelector('[data-part="bar"] .warn')`);
+    await shot('10c-confirm-delete-origin');
+    await cancel();
 
     await click('[data-part="branch-cleanup-mark"]');
     await until(

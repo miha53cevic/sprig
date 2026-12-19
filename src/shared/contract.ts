@@ -100,6 +100,8 @@ export interface DropPreview {
 export interface DeletePreview {
   name: string;
   lost: string[];
+  /** What it would lose when origin's copy goes too (Also on origin) */
+  lostWithOrigin: string[];
   /** Checked out in this worktree (clean): it goes too */
   worktree: string | null;
   onOrigin: boolean;

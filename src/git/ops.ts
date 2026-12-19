@@ -83,15 +83,16 @@ export async function renameBranch(cwd: string, from: string, to: string): Promi
   };
 }
 
-/** The commits a delete would lose: on the branch, and on no other branch, local or remote. */
-export async function unmergedCommits(cwd: string, name: string): Promise<string[]> {
+/** The commits a delete would lose: on the branch, and on no other branch, local or remote (`also`: refs that go too). */
+export async function unmergedCommits(cwd: string, name: string, also: string[] = []): Promise<string[]> {
   checkName(name);
-  return oneLines(cwd, ['refs/heads/' + name, '--not', ...(await otherRefs(cwd, 'refs/heads/' + name))]);
+  const others = await otherRefs(cwd, ['refs/heads/' + name, ...also]);
+  return oneLines(cwd, ['refs/heads/' + name, '--not', ...others]);
 }
 
-async function otherRefs(cwd: string, except: string): Promise<string[]> {
+async function otherRefs(cwd: string, except: string[]): Promise<string[]> {
   const out = await git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']);
-  return lines(out).filter((ref) => ref !== except && !ref.endsWith('/HEAD'));
+  return lines(out).filter((ref) => !except.includes(ref) && !ref.endsWith('/HEAD'));
 }
 
 /** Deletes a local branch; `force` is -D (its commits may be lost). Undo puts it back where it was. */

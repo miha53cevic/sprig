@@ -36,9 +36,10 @@ export function makeSmokeRepo(): Fixture {
   });
   commit('test: lanes keep their columns', { 'test/lanes.test.ts': "import { lanes } from '../src/lanes';\n" });
 
-  // stacked on feat/graph
+  // stacked on feat/graph, pushed: its commit is only here and on origin (the delete's Also on origin)
   sh(repo, 'checkout', '--quiet', '-b', 'feat/avatars');
   commit('feat: avatars through gh', { 'src/avatars.ts': 'export const avatars = new Map();\n' });
+  sh(repo, 'push', '--quiet', '-u', 'origin', 'feat/avatars');
 
   // conflicts with main
   sh(repo, 'checkout', '--quiet', '-b', 'fix/readme', 'main');

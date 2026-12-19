@@ -3,14 +3,14 @@
 
 import { afterEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { RepoSession } from '../src/repo/session.ts';
+import { RepoSession, type SessionHost } from '../src/repo/session.ts';
 import { DEFAULT_REPO_SETTINGS } from '../src/shared/settings.ts';
 import { fixture, sh, type Fixture } from './helpers.ts';
 
 let f: Fixture;
 afterEach(() => f?.cleanup());
 
-async function open(root: string): Promise<RepoSession> {
+async function open(root: string, host: Partial<SessionHost> = {}): Promise<RepoSession> {
   const session = new RepoSession(root, {
     repoSettings: () => DEFAULT_REPO_SETTINGS,
     protectedBranches: () => [],
@@ -20,6 +20,7 @@ async function open(root: string): Promise<RepoSession> {
     refreshPrs: async () => {},
     authors: () => {},
     changed: () => {},
+    ...host,
   });
   await session.refresh();
   return session;
@@ -123,4 +124,70 @@ test('nothing for a branch on itself, or one that is not there', async () => {
   expect(await session.dropPreview('feat', 'feat')).toBeNull();
   expect(await session.dropPreview('feat', 'nope')).toBeNull();
   expect(await session.dropPreview('nope', 'main')).toBeNull();
+});
+
+/** Someone else's clone of origin: what they push, this repository hasn't fetched */
+function otherClone(): string {
+  const other = join(f.dir, 'other');
+  sh(f.dir, 'clone', '-q', f.origin, other);
+  return other;
+}
+
+test('a push origin rejects: the force question lists what origin has, and the force push goes', async () => {
+  f = fixture();
+  const other = otherClone();
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  f.commit('mine');
+  const session = await open(f.repo);
+  expect(await session.push('main', false)).toMatchObject({ ok: false, code: 'force' });
+  const preview = await session.pushPreview('main');
+  expect(preview?.force).toBe(true);
+  expect(preview?.lost).toHaveLength(1);
+  expect(preview?.lost[0]).toContain('theirs');
+  expect(await session.push('main', true)).toMatchObject({ ok: true });
+});
+
+test("a pull's fetch counts as a fetch: the time is set and the PRs are asked again", async () => {
+  f = fixture();
+  const other = otherClone();
+  f.commit('theirs', undefined, other);
+  sh(other, 'push', '-q', 'origin', 'main');
+  let asked = 0;
+  const session = await open(f.repo, { refreshPrs: async () => void asked++ });
+  expect(session.snapshot?.fetchedAt).toBeNull();
+  expect(await session.pull('main', 'ff')).toMatchObject({ ok: true });
+  expect(session.snapshot?.fetchedAt).toBeNumber();
+  expect(asked).toBe(1);
+});
+
+/** feat, one commit ahead of main, pushed; main checked out */
+function pushedFeat(): void {
+  sh(f.repo, 'checkout', '-q', '-b', 'feat');
+  f.commit('on feat');
+  sh(f.repo, 'push', '-q', '-u', 'origin', 'feat');
+  sh(f.repo, 'checkout', '-q', 'main');
+}
+
+test('delete also on origin: commits only there are what it would lose, and it asks for force', async () => {
+  f = fixture();
+  pushedFeat();
+  const session = await open(f.repo);
+  const preview = await session.deletePreview('feat');
+  expect(preview?.lost).toEqual([]);
+  expect(preview?.lostWithOrigin).toHaveLength(1);
+  expect(preview?.lostWithOrigin[0]).toContain('on feat');
+  expect(await session.delete('feat', false, true)).toMatchObject({ ok: false });
+  expect(sh(f.origin, 'branch', '--list', 'feat')).not.toBe('');
+  expect(await session.delete('feat', true, true)).toMatchObject({ ok: true });
+  expect(sh(f.origin, 'branch', '--list', 'feat')).toBe('');
+});
+
+test('delete also on origin: a merged PR is no loss', async () => {
+  f = fixture();
+  pushedFeat();
+  const pr = { number: 1, state: 'merged' as const, base: 'main', url: '' };
+  const session = await open(f.repo, { prs: () => new Map([['feat', pr]]) });
+  expect(session.snapshot?.branches.find((branch) => branch.name === 'feat')?.state).toBe('merged');
+  expect((await session.deletePreview('feat'))?.lostWithOrigin).toEqual([]);
 });

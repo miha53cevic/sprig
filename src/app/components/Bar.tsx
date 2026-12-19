@@ -112,6 +112,9 @@ function Cancel() {
 function Confirm({ ask }: { ask: ConfirmAsk }) {
   const [tick, setTick] = useState(false);
   const [option, setOption] = useState(false);
+  const { list, warning } = option && ask.withOption ? ask.withOption : ask;
+  // with a withOption, the tick follows whichever list is shown: required only when that one loses something
+  const needsTick = !!ask.tick && (!ask.withOption || list.length > 0);
   const go = () => {
     closeAsk();
     void ask.run(option);
@@ -126,7 +129,7 @@ function Confirm({ ask }: { ask: ConfirmAsk }) {
         <span className='grow text'>
           <b>{ask.title}</b> <span className='muted'>{ask.body}</span>
         </span>
-        {ask.tick && (
+        {needsTick && (
           <Checkbox checked={tick} onChange={setTick}>
             {ask.tick}
           </Checkbox>
@@ -140,19 +143,19 @@ function Confirm({ ask }: { ask: ConfirmAsk }) {
         <Button
           size='xs'
           variant={ask.safe ? 'primary' : 'danger'}
-          disabled={!!ask.tick && !tick}
+          disabled={needsTick && !tick}
           onClick={go}
           data-part='bar-go'
         >
           {ask.go} <Kbd size='sm' combo='⌘⏎' />
         </Button>
       </div>
-      {(ask.warning || ask.list.length > 0) && (
+      {(warning || list.length > 0) && (
         <div className='say-more'>
-          {ask.warning && <p className='warn'>{ask.warning}</p>}
-          {ask.list.length > 0 && (
+          {warning && <p className='warn'>{warning}</p>}
+          {list.length > 0 && (
             <ul className='list'>
-              {ask.list.map((line) => (
+              {list.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
