@@ -146,12 +146,10 @@
   .side {
     flex: none;
     background: var(--surface);
-    border-right: 1px solid var(--line);
   }
   .detail {
     flex: none;
     background: var(--surface);
-    border-left: 1px solid var(--line);
     position: relative;
   }
   /* what a detail panel shows (Detail's Panel) */
@@ -173,17 +171,22 @@
     visibility: hidden;
     pointer-events: none;
   }
+  /* the line is 1px; its 4px either side are a wider grip laid over the panes, not a gap between them */
   .resizer {
-    width: 5px;
-    margin: 0 -3px;
+    width: 9px;
+    margin: 0 -4px;
+    padding: 0 4px;
     flex: none;
     cursor: col-resize;
     z-index: 2;
     position: relative;
+    background: var(--line);
+    background-clip: content-box;
+    transition: background-color var(--motion);
   }
   .resizer:hover,
   .resizer.on {
-    background: color-mix(in oklab, var(--accent) 40%, transparent);
+    background-color: var(--accent);
   }
 
   /* sidebar */
@@ -458,14 +461,18 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--lanes-w) - 3px);
-    width: 6px;
+    left: calc(var(--lanes-w) - 4px);
+    width: 9px;
+    padding: 0 4px;
     cursor: col-resize;
     z-index: 3;
+    background: var(--line);
+    background-clip: content-box;
+    transition: background-color var(--motion);
   }
   .gsplit:hover,
   .gsplit.on {
-    background: color-mix(in oklab, var(--accent) 40%, transparent);
+    background-color: var(--accent);
   }
   .grow-row .msg {
     padding-left: var(--space-2);
